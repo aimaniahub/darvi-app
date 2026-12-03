@@ -551,10 +551,10 @@ class SeedData {
     if ((existingUsers.data['count'] as num) == 0) {
       final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
-      // 1. Admin: username 'admin', pin '1234', password 'admin123'
+      // 1. Admin: username 'admin', pin '9988', password 'admin123'
       const adminSalt = 'darvi_salt_admin';
       final adminPasswordHash = HashHelper.hashCredential('admin123', adminSalt);
-      final adminPinHash = HashHelper.hashCredential('1234', adminSalt);
+      final adminPinHash = HashHelper.hashCredential('9988', adminSalt);
       await db.customStatement('''
         INSERT INTO users (id, workspace_id, name, username, email, phone, role, is_active, password_hash, pin_hash, salt, created_at)
         VALUES (1, 1, 'Darvi Administrator', 'admin', 'admin@darvigroups.com', '9986890777', 'admin', 1, ?, ?, ?, ?)

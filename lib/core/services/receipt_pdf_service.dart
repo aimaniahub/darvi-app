@@ -68,6 +68,11 @@ class ReceiptPdfService {
       logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
     } catch (_) {}
 
+    String? qrSvg;
+    try {
+      qrSvg = await rootBundle.loadString('assets/logo/qr-code.svg');
+    } catch (_) {}
+
     final PdfPageFormat format;
     switch (paperWidth) {
       case ReceiptPaperWidth.mm80:
@@ -91,37 +96,85 @@ class ReceiptPdfService {
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               if (logoImage != null) ...[
-                pw.Center(child: pw.Image(logoImage, height: 32)),
+                pw.Center(child: pw.Image(logoImage, height: 40)),
                 pw.SizedBox(height: 4),
               ],
               pw.Center(
                 child: pw.Text(
                   storeName,
-                  style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
                 ),
               ),
               if (header.isNotEmpty) ...[
                 pw.SizedBox(height: 2),
-                pw.Center(child: pw.Text(header, style: const pw.TextStyle(fontSize: 9))),
-              ],
-              pw.SizedBox(height: 6),
-              pw.Text('Invoice: ${sale.invoiceNo}', style: const pw.TextStyle(fontSize: 9)),
-              pw.Text('Date: ${sale.createdAt.day.toString().padLeft(2, '0')}/${sale.createdAt.month.toString().padLeft(2, '0')}/${sale.createdAt.year}', style: const pw.TextStyle(fontSize: 9)),
-              pw.Text('Pay Mode: ${sale.paymentMethod.name.toUpperCase()}', style: const pw.TextStyle(fontSize: 9)),
-              pw.Divider(thickness: 0.5),
-              ...items.map(
-                (item) => pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 3),
-                  child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    children: [
-                      pw.Expanded(
-                        child: pw.Text('${item.nameSnapshot} x${item.qty}', style: const pw.TextStyle(fontSize: 9)),
-                      ),
-                      pw.Text('${item.lineTotal.toStringAsFixed(2)} $currency', style: const pw.TextStyle(fontSize: 9)),
-                    ],
+                pw.Center(
+                  child: pw.Text(
+                    header,
+                    textAlign: pw.TextAlign.center,
+                    style: const pw.TextStyle(fontSize: 8.5),
                   ),
                 ),
+              ],
+              pw.SizedBox(height: 6),
+              pw.Text('Invoice: ${sale.invoiceNo}', style: const pw.TextStyle(fontSize: 8.5)),
+              pw.Text(
+                'Date: ${sale.createdAt.day.toString().padLeft(2, '0')}/${sale.createdAt.month.toString().padLeft(2, '0')}/${sale.createdAt.year}',
+                style: const pw.TextStyle(fontSize: 8.5),
+              ),
+              pw.Text('Pay Mode: ${sale.paymentMethod.name.toUpperCase()}', style: const pw.TextStyle(fontSize: 8.5)),
+              pw.Divider(thickness: 0.6),
+              pw.Table(
+                columnWidths: const {
+                  0: pw.FlexColumnWidth(3.6),
+                  1: pw.FlexColumnWidth(1.0),
+                  2: pw.FlexColumnWidth(1.6),
+                  3: pw.FlexColumnWidth(1.8),
+                },
+                children: [
+                  pw.TableRow(
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.only(bottom: 3),
+                        child: pw.Text('Item', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.only(bottom: 3),
+                        child: pw.Text('Qty', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.only(bottom: 3),
+                        child: pw.Text('Rate', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.only(bottom: 3),
+                        child: pw.Text('Amt', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                  ...items.map(
+                    (item) => pw.TableRow(
+                      children: [
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+                          child: pw.Text(item.nameSnapshot, style: const pw.TextStyle(fontSize: 8.5)),
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+                          child: pw.Text('${item.qty}', textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8.5)),
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+                          child: pw.Text(item.priceSnapshot.toStringAsFixed(2), textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8.5)),
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+                          child: pw.Text(item.lineTotal.toStringAsFixed(2), textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               pw.Divider(thickness: 0.5),
               _buildRow('Subtotal', '${sale.subtotal.toStringAsFixed(2)} $currency'),
@@ -138,8 +191,20 @@ class ReceiptPdfService {
               pw.SizedBox(height: 8),
               if (footer.isNotEmpty)
                 pw.Center(child: pw.Text(footer, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8))),
-              pw.SizedBox(height: 4),
-              pw.Center(child: pw.Text('Thank You! Visit Again.', style: const pw.TextStyle(fontSize: 8))),
+              pw.SizedBox(height: 6),
+              if (qrSvg != null) ...[
+                pw.Center(child: pw.SvgImage(svg: qrSvg, width: 64, height: 64)),
+                pw.SizedBox(height: 4),
+              ],
+              pw.Center(
+                child: pw.Text(
+                  'Thank You! Visit Again.',
+                  style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                ),
+              ),
+              pw.Center(
+                child: pw.Text('www.darvigroups.com', style: const pw.TextStyle(fontSize: 7.5)),
+              ),
             ],
           );
         },

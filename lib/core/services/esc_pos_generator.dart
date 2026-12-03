@@ -236,12 +236,37 @@ class EscPosGenerator {
       }
     }
     b.addAll(textLine('Thank You! Visit Again.'));
+    b.addAll(textLine('www.darvigroups.com'));
+    b.addAll(_qrCodeBytes('https://darvigroups.com'));
 
     // 7. Feed lines & Cut (Feed-before-cut technique)
     b.addAll(feedLines(feedBeforeCut));
     b.addAll(partialCut);
 
     return Uint8List.fromList(b);
+  }
+
+  /// Standard ESC/POS QR Code generator (GS ( k)
+  static List<int> _qrCodeBytes(String data, {int moduleSize = 5}) {
+    final encoded = utf8.encode(data);
+    final len = encoded.length + 3;
+    final pL = len & 0xFF;
+    final pH = (len >> 8) & 0xFF;
+    return [
+      0x0A,
+      // Select model 2
+      gs, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00,
+      // Set module size
+      gs, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, moduleSize,
+      // Set error correction level M (49)
+      gs, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31,
+      // Store data
+      gs, 0x28, 0x6B, pL, pH, 0x31, 0x50, 0x30,
+      ...encoded,
+      // Print QR
+      gs, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30,
+      0x0A,
+    ];
   }
 
   /// Self-test diagnostic print payload to verify thermal hardware & companion connectivity

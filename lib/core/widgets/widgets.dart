@@ -1,4 +1,6 @@
 // Central design system widgets barrel export
+export 'package:gap/gap.dart';
+
 export 'app_badge.dart';
 export 'app_button.dart';
 export 'app_card.dart';
@@ -14,4 +16,5 @@ export 'app_split_view.dart';
 export 'app_stat_card.dart';
 export 'app_stat_grid.dart';
 export 'app_text_field.dart';
-
+export '../theme/darvi_icons.dart';
+export 'darvi_widgets.dart';

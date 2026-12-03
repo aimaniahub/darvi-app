@@ -1,8 +1,13 @@
 package com.example.mini_pos_inventory
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,9 +17,38 @@ import java.util.UUID
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.darvi.billing/bluetooth_printer"
     private val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+    private val REQ_BLUETOOTH_PERMS = 4001
 
     private var bluetoothSocket: BluetoothSocket? = null
     private var outputStream: OutputStream? = null
+
+    private fun hasBluetoothPermissions(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val connectGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.BLUETOOTH_CONNECT
+            ) == PackageManager.PERMISSION_GRANTED
+            val scanGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.BLUETOOTH_SCAN
+            ) == PackageManager.PERMISSION_GRANTED
+            return connectGranted && scanGranted
+        }
+        return true
+    }
+
+    private fun requestBluetoothPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_SCAN
+                ),
+                REQ_BLUETOOTH_PERMS
+            )
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -22,26 +56,50 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getPairedDevices" -> {
-                    val adapter = BluetoothAdapter.getDefaultAdapter()
-                    if (adapter == null || !adapter.isEnabled) {
-                        result.error("BLUETOOTH_DISABLED", "Bluetooth is turned off or not available", null)
+                    if (!hasBluetoothPermissions()) {
+                        requestBluetoothPermissions()
+                        result.error(
+                            "PERMISSION_REQUIRED",
+                            "Please allow Bluetooth permissions and tap Scan again.",
+                            null
+                        )
                         return@setMethodCallHandler
                     }
 
-                    val paired = adapter.bondedDevices
-                    val list = mutableListOf<Map<String, Any>>()
-                    for (device in paired) {
-                        list.add(
-                            mapOf(
-                                "name" to (device.name ?: "Unknown"),
-                                "address" to device.address
+                    try {
+                        val adapter = BluetoothAdapter.getDefaultAdapter()
+                        if (adapter == null || !adapter.isEnabled) {
+                            result.error("BLUETOOTH_DISABLED", "Bluetooth is turned off or not available", null)
+                            return@setMethodCallHandler
+                        }
+
+                        val paired = adapter.bondedDevices
+                        val list = mutableListOf<Map<String, Any>>()
+                        for (device in paired) {
+                            list.add(
+                                mapOf(
+                                    "name" to (device.name ?: "Unknown"),
+                                    "address" to device.address
+                                )
                             )
-                        )
+                        }
+                        result.success(list)
+                    } catch (e: SecurityException) {
+                        result.error("PERMISSION_REQUIRED", "Bluetooth permission denied: ${e.message}", null)
                     }
-                    result.success(list)
                 }
 
                 "connect" -> {
+                    if (!hasBluetoothPermissions()) {
+                        requestBluetoothPermissions()
+                        result.error(
+                            "PERMISSION_REQUIRED",
+                            "Please allow Bluetooth permissions before connecting.",
+                            null
+                        )
+                        return@setMethodCallHandler
+                    }
+
                     val address = call.argument<String>("address")
                     if (address.isNullOrEmpty()) {
                         result.error("INVALID_ADDRESS", "MAC Address is required", null)
@@ -52,15 +110,40 @@ class MainActivity : FlutterActivity() {
                         try {
                             disconnectSocket()
                             val adapter = BluetoothAdapter.getDefaultAdapter()
-                            adapter.cancelDiscovery()
+                            if (adapter == null || !adapter.isEnabled) {
+                                runOnUiThread {
+                                    result.error("BLUETOOTH_DISABLED", "Bluetooth is turned off", null)
+                                }
+                                return@Thread
+                            }
+                            try {
+                                adapter.cancelDiscovery()
+                            } catch (_: SecurityException) {}
+
                             val device: BluetoothDevice = adapter.getRemoteDevice(address)
-                            val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
-                            socket.connect()
+                            var socket: BluetoothSocket? = null
+                            try {
+                                socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                                socket.connect()
+                            } catch (primaryErr: Exception) {
+                                try {
+                                    socket?.close()
+                                } catch (_: Exception) {}
+                                // Fallback for 58mm thermal printers (e.g. SSEZNIK2POS) requiring insecure SPP
+                                socket = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
+                                socket.connect()
+                            }
+
                             bluetoothSocket = socket
-                            outputStream = socket.outputStream
+                            outputStream = socket?.outputStream
 
                             runOnUiThread {
                                 result.success(true)
+                            }
+                        } catch (e: SecurityException) {
+                            disconnectSocket()
+                            runOnUiThread {
+                                result.error("PERMISSION_REQUIRED", "Bluetooth permission denied: ${e.message}", null)
                             }
                         } catch (e: Exception) {
                             disconnectSocket()
@@ -73,19 +156,26 @@ class MainActivity : FlutterActivity() {
 
                 "writeChunk" -> {
                     val bytes = call.argument<ByteArray>("bytes")
-                    if (bytes == null || outputStream == null) {
+                    val stream = outputStream
+                    if (bytes == null || stream == null) {
                         result.error("NOT_CONNECTED", "Printer is not connected or bytes empty", null)
                         return@setMethodCallHandler
                     }
 
-                    try {
-                        outputStream?.write(bytes)
-                        outputStream?.flush()
-                        result.success(true)
-                    } catch (e: Exception) {
-                        disconnectSocket()
-                        result.error("WRITE_FAILED", "Error writing to printer: ${e.message}", null)
-                    }
+                    Thread {
+                        try {
+                            stream.write(bytes)
+                            stream.flush()
+                            runOnUiThread {
+                                result.success(true)
+                            }
+                        } catch (e: Exception) {
+                            disconnectSocket()
+                            runOnUiThread {
+                                result.error("WRITE_FAILED", "Error writing to printer: ${e.message}", null)
+                            }
+                        }
+                    }.start()
                 }
 
                 "disconnect" -> {

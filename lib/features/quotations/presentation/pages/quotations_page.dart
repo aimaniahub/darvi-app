@@ -4,6 +4,7 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../data/local/db/app_database.dart';
@@ -93,7 +94,7 @@ class _QuotationsViewState extends State<_QuotationsView> {
     );
 
     if (result != null) {
-      await cubit.createQuotation(
+      final qId = await cubit.createQuotation(
         quotationNumber: result['quotationNumber'] as String,
         customerId: result['customerId'] as int?,
         leadId: result['leadId'] as int?,
@@ -113,9 +114,28 @@ class _QuotationsViewState extends State<_QuotationsView> {
         items: (result['items'] as List).cast<Map<String, dynamic>>(),
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Quotation generated successfully!')),
-        );
+        final isAdmin = context.read<AppCubit>().isAdmin;
+        if (!isAdmin) {
+          await AppScope.of(context).employeeRequestRepository.submitQuotationRequest(
+                employeeName: 'Employee',
+                quotationId: qId,
+                quotationNumber: result['quotationNumber'] as String,
+                customerName: result['customerName'] as String,
+                customerPhone: result['customerPhone'] as String?,
+                totalAmount: result['totalAmount'] as double,
+                items: (result['items'] as List).cast<Map<String, dynamic>>(),
+                notes: result['notes'] as String?,
+              );
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isAdmin
+                  ? 'Quotation generated successfully!'
+                  : 'Quotation created & sent to Admin for approval!'),
+            ),
+          );
+        }
       }
     }
   }
@@ -289,10 +309,10 @@ class _QuotationsViewState extends State<_QuotationsView> {
                   controller: _searchCtrl,
                   decoration: InputDecoration(
                     hintText: 'Search quotation #, client name, phone...',
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(TablerIcons.search, size: 20),
                     suffixIcon: _searchCtrl.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear),
+                            icon: const Icon(TablerIcons.x, size: 18),
                             onPressed: () {
                               _searchCtrl.clear();
                               context.read<QuotationCubit>().search('');
@@ -316,12 +336,12 @@ class _QuotationsViewState extends State<_QuotationsView> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.request_quote_outlined, size: 54, color: Colors.grey.shade400),
+                                Icon(TablerIcons.fileInvoice, size: 54, color: Colors.grey.shade400),
                                 const SizedBox(height: 12),
                                 const Text('No quotations found', style: TextStyle(color: Colors.grey, fontSize: 16)),
                                 const SizedBox(height: 12),
                                 FilledButton.icon(
-                                  icon: const Icon(Icons.add),
+                                  icon: const Icon(TablerIcons.plus),
                                   label: const Text('Create Quotation'),
                                   onPressed: () => _openQuotationEditor(context),
                                 ),

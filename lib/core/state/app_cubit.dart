@@ -79,6 +79,43 @@ class AppCubit extends Cubit<AppState> {
     return true;
   }
 
+  Future<bool> loginEmployee({
+    required EmployeeModel employee,
+    required String pin,
+  }) async {
+    emit(state.copyWith(loading: true, clearError: true));
+    final trimmed = pin.trim();
+    final empPin = employee.loginPin.trim();
+    final matchesEmployeePin = empPin.isNotEmpty && empPin == trimmed;
+    UserRole? role;
+
+    if (matchesEmployeePin) {
+      final parsed = UserRoleX.fromValue(employee.role);
+      role = parsed == UserRole.admin ? UserRole.cashier : parsed;
+    } else {
+      role = await _authRepository.loginWithPin(trimmed);
+    }
+
+    if (role == null) {
+      emit(state.copyWith(loading: false, error: 'Invalid credentials'));
+      return false;
+    }
+
+    emit(
+      state.copyWith(
+        loading: false,
+        session: AuthSession(
+          role: role,
+          loginTime: DateTime.now(),
+          userId: employee.id,
+          username: employee.employeeCode,
+          displayName: employee.name,
+        ),
+      ),
+    );
+    return true;
+  }
+
   Future<bool> loginAdmin(String password) async {
     emit(state.copyWith(loading: true, clearError: true));
     final role = await _authRepository.loginAsAdmin(password);

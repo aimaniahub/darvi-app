@@ -254,16 +254,21 @@ class _FinancialsViewState extends State<_FinancialsView> with SingleTickerProvi
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Configured Payment Accounts (${state.accounts.length})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                Expanded(
+                  child: Text(
+                    'Configured Payment Accounts (${state.accounts.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 AppButton.primary(
-                  label: '+ New Account',
+                  label: 'New Account',
                   icon: TablerIcons.plus,
                   onPressed: () => _openAccountEditor(context),
                 ),
@@ -425,7 +430,14 @@ class _FinancialsViewState extends State<_FinancialsView> with SingleTickerProvi
                                   children: [
                                     Row(
                                       children: [
-                                        Text(acc.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                        Flexible(
+                                          child: Text(
+                                            acc.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                          ),
+                                        ),
                                         if (acc.isDefault) ...[
                                           const SizedBox(width: 6),
                                           const AppBadge.info(label: 'DEFAULT'),

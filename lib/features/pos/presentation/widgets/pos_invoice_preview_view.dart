@@ -464,7 +464,7 @@ class PosInvoicePreviewView extends StatelessWidget {
             OutlinedButton.icon(
               icon: const Icon(TablerIcons.history),
               label: const Text('View All Invoices'),
-              onPressed: () => context.push('/invoices'),
+              onPressed: () => context.go('/reports'),
             ),
             const Spacer(),
             ElevatedButton.icon(

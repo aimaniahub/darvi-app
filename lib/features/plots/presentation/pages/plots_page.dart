@@ -355,22 +355,22 @@ class _PlotsViewState extends State<_PlotsView> {
                       const ButtonSegment(
                         value: PlotStatusFilter.available,
                         label: Text('Available'),
-                        icon: Icon(Icons.check_circle_outline, color: Colors.green, size: 16),
+                        icon: Icon(TablerIcons.circleCheck, color: AppColors.success, size: 16),
                       ),
                       const ButtonSegment(
                         value: PlotStatusFilter.reserved,
                         label: Text('Reserved'),
-                        icon: Icon(Icons.access_time, color: Colors.orange, size: 16),
+                        icon: Icon(TablerIcons.clock, color: AppColors.warning, size: 16),
                       ),
                       const ButtonSegment(
                         value: PlotStatusFilter.booked,
                         label: Text('Booked'),
-                        icon: Icon(Icons.bookmark, color: Colors.blue, size: 16),
+                        icon: Icon(TablerIcons.bookmark, color: AppColors.info, size: 16),
                       ),
                       const ButtonSegment(
                         value: PlotStatusFilter.sold,
                         label: Text('Sold'),
-                        icon: Icon(Icons.done_all, color: Colors.purple, size: 16),
+                        icon: Icon(TablerIcons.checks, color: Colors.purple, size: 16),
                       ),
                     ],
                     selected: {state.statusFilter},
@@ -446,10 +446,10 @@ class _PlotsViewState extends State<_PlotsView> {
                   controller: _searchCtrl,
                   decoration: InputDecoration(
                     hintText: 'Search plot #, unique ID, survey #, crop type...',
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(TablerIcons.search, size: 20),
                     suffixIcon: _searchCtrl.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear),
+                            icon: const Icon(TablerIcons.x, size: 18),
                             onPressed: () {
                               _searchCtrl.clear();
                               context.read<PlotCubit>().search('');
@@ -473,12 +473,12 @@ class _PlotsViewState extends State<_PlotsView> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.landscape_outlined, size: 54, color: Colors.grey.shade400),
+                                Icon(TablerIcons.trees, size: 54, color: Colors.grey.shade400),
                                 const SizedBox(height: 12),
                                 const Text('No plots found matching current filter', style: TextStyle(color: Colors.grey, fontSize: 16)),
                                 const SizedBox(height: 12),
                                 FilledButton.icon(
-                                  icon: const Icon(Icons.add),
+                                  icon: const Icon(TablerIcons.plus),
                                   label: const Text('Add Farmland Plot'),
                                   onPressed: () => _openPlotEditor(context),
                                 ),
@@ -515,14 +515,14 @@ class _PlotsViewState extends State<_PlotsView> {
                                                 Container(
                                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                                   decoration: BoxDecoration(
-                                                    color: Theme.of(context).primaryColor.withOpacity(0.1),
+                                                    color: AppColors.primaryContainer,
                                                     borderRadius: BorderRadius.circular(8),
                                                   ),
                                                   child: Text(
                                                     plot.uniquePlotId,
-                                                    style: TextStyle(
+                                                    style: const TextStyle(
                                                       fontWeight: FontWeight.bold,
-                                                      color: Theme.of(context).primaryColor,
+                                                      color: AppColors.primaryDark,
                                                     ),
                                                   ),
                                                 ),
@@ -536,7 +536,7 @@ class _PlotsViewState extends State<_PlotsView> {
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                               decoration: BoxDecoration(
-                                                color: statusColor.withOpacity(0.12),
+                                                color: statusColor.withValues(alpha: 0.12),
                                                 borderRadius: BorderRadius.circular(12),
                                                 border: Border.all(color: statusColor),
                                               ),
@@ -561,7 +561,7 @@ class _PlotsViewState extends State<_PlotsView> {
                                               children: [
                                                 Row(
                                                   children: [
-                                                    const Icon(Icons.park, size: 16, color: Colors.green),
+                                                    const Icon(TablerIcons.leaf, size: 16, color: AppColors.primary),
                                                     const SizedBox(width: 4),
                                                     Text(
                                                       plot.cropType ?? 'Agro-Forestry & Sandalwood',

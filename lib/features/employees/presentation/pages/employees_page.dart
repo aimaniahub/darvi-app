@@ -10,13 +10,17 @@ import '../../../../core/widgets/widgets.dart';
 import '../cubit/employees_cubit.dart';
 
 class EmployeesPage extends StatelessWidget {
-  const EmployeesPage({super.key});
+  const EmployeesPage({super.key, this.initialTab = 0});
+
+  final int initialTab;
 
   @override
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
     return BlocProvider(
-      create: (_) => EmployeesCubit(employeeRepository: deps.employeeRepository)..load(),
+      create: (_) => EmployeesCubit(employeeRepository: deps.employeeRepository)
+        ..setTab(initialTab)
+        ..load(),
       child: const _EmployeesView(),
     );
   }
@@ -138,7 +142,7 @@ class _EmployeesViewState extends State<_EmployeesView> {
       },
       builder: (context, state) {
         final cubit = context.read<EmployeesCubit>();
-        final selectedTab = state.selectedTab.clamp(0, 2);
+        final selectedTab = isAdmin ? state.selectedTab.clamp(0, 2) : 1;
 
         final activeCount = state.employees.where((e) => e.isActive).length;
         final todayPresent = state.todayAttendance.where((a) => a.status == 'present').length;
@@ -182,17 +186,18 @@ class _EmployeesViewState extends State<_EmployeesView> {
                     onPressed: () => _openEmployeeEditor(context),
                   )
                 else if (selectedTab == 1) ...[
-                  AppButton.secondary(
-                    label: 'Shifts',
-                    icon: TablerIcons.clock,
-                    onPressed: () => _openShiftsDialog(context, state),
-                  ),
+                  if (isAdmin)
+                    AppButton.secondary(
+                      label: 'Shifts',
+                      icon: TablerIcons.clock,
+                      onPressed: () => _openShiftsDialog(context, state),
+                    ),
                   AppButton.primary(
                     label: 'Apply Leave',
                     icon: TablerIcons.calendarOff,
                     onPressed: () => _openApplyLeaveDialog(context, state),
                   ),
-                ] else if (selectedTab == 2) ...[
+                ] else if (selectedTab == 2 && isAdmin) ...[
                   AppButton.secondary(
                     label: 'Targets & Rules',
                     icon: TablerIcons.award,
@@ -216,16 +221,18 @@ class _EmployeesViewState extends State<_EmployeesView> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _buildTabButton(
-                        context,
-                        label: isMobile
-                            ? 'Staff Directory'
-                            : 'Staff Directory (${state.employees.length} total, $activeCount active)',
-                        icon: TablerIcons.idBadge,
-                        isSelected: selectedTab == 0,
-                        onTap: () => cubit.setTab(0),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
+                      if (isAdmin) ...[
+                        _buildTabButton(
+                          context,
+                          label: isMobile
+                              ? 'Staff Directory'
+                              : 'Staff Directory (${state.employees.length} total, $activeCount active)',
+                          icon: TablerIcons.idBadge,
+                          isSelected: selectedTab == 0,
+                          onTap: () => cubit.setTab(0),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                      ],
                       _buildTabButton(
                         context,
                         label: isMobile
@@ -235,16 +242,18 @@ class _EmployeesViewState extends State<_EmployeesView> {
                         isSelected: selectedTab == 1,
                         onTap: () => cubit.setTab(1),
                       ),
-                      const SizedBox(width: AppSpacing.md),
-                      _buildTabButton(
-                        context,
-                        label: isMobile
-                            ? 'Payroll & Incentives'
-                            : 'Payroll & Incentives ($currentPeriodStr)',
-                        icon: TablerIcons.receipt,
-                        isSelected: selectedTab == 2,
-                        onTap: () => cubit.setTab(2),
-                      ),
+                      if (isAdmin) ...[
+                        const SizedBox(width: AppSpacing.md),
+                        _buildTabButton(
+                          context,
+                          label: isMobile
+                              ? 'Payroll & Incentives'
+                              : 'Payroll & Incentives ($currentPeriodStr)',
+                          icon: TablerIcons.receipt,
+                          isSelected: selectedTab == 2,
+                          onTap: () => cubit.setTab(2),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -800,21 +809,28 @@ class _EmployeesViewState extends State<_EmployeesView> {
               runSpacing: AppSpacing.sm,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                AppButton.secondary(
-                  label: 'Holidays',
-                  icon: TablerIcons.calendarEvent,
-                  onPressed: () => _openHolidaysDialog(context, state),
-                ),
-                AppButton.secondary(
-                  label: 'Shifts',
-                  icon: TablerIcons.clock,
-                  onPressed: () => _openShiftsDialog(context, state),
-                ),
                 AppButton.primary(
-                  label: '+ Manual Entry',
-                  icon: TablerIcons.calendarPlus,
-                  onPressed: () => _openManualAttendanceDialog(context, state),
+                  label: 'Apply Leave',
+                  icon: TablerIcons.calendarOff,
+                  onPressed: () => _openApplyLeaveDialog(context, state),
                 ),
+                if (isAdmin) ...[
+                  AppButton.secondary(
+                    label: 'Holidays',
+                    icon: TablerIcons.calendarEvent,
+                    onPressed: () => _openHolidaysDialog(context, state),
+                  ),
+                  AppButton.secondary(
+                    label: 'Shifts',
+                    icon: TablerIcons.clock,
+                    onPressed: () => _openShiftsDialog(context, state),
+                  ),
+                  AppButton.primary(
+                    label: '+ Manual Entry',
+                    icon: TablerIcons.calendarPlus,
+                    onPressed: () => _openManualAttendanceDialog(context, state),
+                  ),
+                ],
               ],
             ),
           ),

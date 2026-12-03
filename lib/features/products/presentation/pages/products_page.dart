@@ -1258,11 +1258,16 @@ class _ProductsViewState extends State<_ProductsView> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          existing == null ? 'Add New Product' : 'Edit Product Profile',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
+                        Expanded(
+                          child: Text(
+                            existing == null ? 'Add New Product' : 'Edit Product Profile',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
+                          ),
                         ),
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             const Text('Active: ', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                             Switch(
@@ -1426,16 +1431,25 @@ class _ProductsViewState extends State<_ProductsView> {
                             child: AmountField(controller: price, hint: '0.00'),
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.sm),
+                      ],
+                    ),
+                    Row(
+                      children: [
                         Expanded(
                           child: AppFormField(
                             label: 'MRP',
                             child: AmountField(controller: mrp, hint: '0.00'),
                           ),
                         ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: AppFormField(
+                            label: 'Unit of Measure',
+                            child: AppTextField(controller: unit, hint: 'piece / kg / ltr / bag'),
+                          ),
+                        ),
                       ],
                     ),
-
                     Row(
                       children: [
                         Expanded(
@@ -1447,15 +1461,8 @@ class _ProductsViewState extends State<_ProductsView> {
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: AppFormField(
-                            label: 'Low Stock Alert Limit',
+                            label: 'Low Stock Alert',
                             child: AppTextField(controller: low, keyboardType: TextInputType.number),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: AppFormField(
-                            label: 'Unit of Measure',
-                            child: AppTextField(controller: unit, hint: 'piece / kg / ltr / bag'),
                           ),
                         ),
                       ],

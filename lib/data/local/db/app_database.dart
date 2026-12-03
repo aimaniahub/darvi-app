@@ -735,6 +735,7 @@ class AppDatabase extends _$AppDatabase {
           await ensurePhase4_4SchemaTables();
           await ensurePhase5_1SchemaTables();
           await ensureVikshhaCrmSchemaTables();
+          await ensureEmployeeRequestsTable();
           await sanitizeDateTimeColumns();
         },
         onCreate: (m) async {
@@ -1690,6 +1691,27 @@ class AppDatabase extends _$AppDatabase {
         }
       }
     } catch (_) {}
+  }
+  Future<void> ensureEmployeeRequestsTable() async {
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS employee_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        request_type TEXT NOT NULL,
+        reference_no TEXT NOT NULL,
+        employee_name TEXT NOT NULL,
+        customer_id INTEGER,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT,
+        payload_json TEXT NOT NULL,
+        total_amount REAL NOT NULL DEFAULT 0.0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        admin_note TEXT,
+        sale_id INTEGER,
+        quotation_id INTEGER,
+        created_at INTEGER NOT NULL,
+        reviewed_at INTEGER
+      );
+    ''');
   }
 }
 

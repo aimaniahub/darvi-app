@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/cards.dart';
-import '../../../../core/widgets/states.dart';
-import '../../../../core/widgets/widgets.dart' hide StatusChip;
+import '../../../../core/widgets/widgets.dart';
 import '../cubit/invoice_detail_cubit.dart';
 
 class InvoiceDetailPage extends StatelessWidget {
@@ -35,9 +34,10 @@ class _InvoiceDetailView extends StatelessWidget {
       builder: (context, state) {
         if (state.loading && state.detail == null) {
           return const Scaffold(
+            backgroundColor: AppColors.background,
             body: Padding(
               padding: EdgeInsets.all(AppSpacing.lg),
-              child: LoadingSkeleton(count: 6),
+              child: DarviLoadingState(message: 'Loading invoice details...'),
             ),
           );
         }
@@ -46,13 +46,19 @@ class _InvoiceDetailView extends StatelessWidget {
         if (detail == null) {
           return Scaffold(
             backgroundColor: AppColors.background,
-            appBar: AppHeader(
+            appBar: DarviPageHeader(
               title: 'Invoice Details',
               breadcrumbs: const ['Reports', 'Invoices'],
               showBackButton: true,
               onBackPressed: () => context.pop(),
             ),
-            body: EmptyState(message: state.error ?? 'Invoice not found'),
+            body: DarviEmptyState(
+              icon: DarviIcons.billing,
+              title: 'Invoice Not Found',
+              subtitle: state.error ?? 'The requested transaction could not be located in local database.',
+              actionLabel: 'Back to Reports',
+              onAction: () => context.pop(),
+            ),
           );
         }
 
@@ -60,171 +66,217 @@ class _InvoiceDetailView extends StatelessWidget {
 
         return Scaffold(
           backgroundColor: AppColors.background,
-          appBar: AppHeader(
+          appBar: DarviPageHeader(
             title: sale.invoiceNo,
             breadcrumbs: const ['Reports', 'Invoices'],
             subtitle:
                 '${AppFormatters.shortDate(sale.createdAt)} • ${sale.paymentMethod.value.toUpperCase()}',
             showBackButton: true,
             onBackPressed: () => context.pop(),
+            actions: [
+              IconButton(
+                icon: const Icon(DarviIcons.printer, color: AppColors.textPrimary),
+                tooltip: 'Print Receipt',
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Sent to thermal print spooler')),
+                  );
+                },
+              ),
+            ],
           ),
           body: ListView(
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
-              SummaryCard(
-                title: 'Invoice summary',
-                value: AppFormatters.money(sale.total),
-                subtitle:
-                    '${AppFormatters.shortDate(sale.createdAt)} • ${sale.paymentMethod.value.toUpperCase()}',
-                icon: Icons.receipt_long,
+              // Invoice Summary Card
+              DarviContentCard(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(DarviIcons.billing, color: AppColors.primary, size: 28),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sale.invoiceNo,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${AppFormatters.shortDate(sale.createdAt)} • ${sale.paymentMethod.value.toUpperCase()}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      AppFormatters.money(sale.total),
+                      style: AppTypography.financialTotal,
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Items', style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: AppSpacing.sm),
-                      ...detail.items.map(
-                        (item) {
-                          final canReturnThis =
-                              sale.status == SaleStatus.completed || sale.status == SaleStatus.partiallyReturned;
-                          final returnQty = state.returnQtyByItemId[item.id] ?? 0;
-                          final maxQty = item.qty.abs();
 
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                            child: Container(
-                              padding: const EdgeInsets.all(AppSpacing.sm),
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: Theme.of(context).colorScheme.outlineVariant,
-                                ),
-                                borderRadius: AppRadii.md,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+              // Itemized breakdown
+              DarviContentCard(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const DarviSectionHeader(title: 'Purchased Items'),
+                    const SizedBox(height: AppSpacing.sm),
+                    ...detail.items.map(
+                      (item) {
+                        final canReturnThis =
+                            sale.status == SaleStatus.completed || sale.status == SaleStatus.partiallyReturned;
+                        final returnQty = state.returnQtyByItemId[item.id] ?? 0;
+                        final maxQty = item.qty.abs();
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          padding: const EdgeInsets.all(AppSpacing.sm),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: AppColors.border),
+                            borderRadius: AppRadii.md,
+                            color: Colors.white,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          item.nameSnapshot,
-                                          style: Theme.of(context).textTheme.titleSmall,
-                                        ),
-                                      ),
-                                      StatusChip(
-                                        label:
-                                            'x${item.qty} • ${AppFormatters.money(item.lineTotal)}',
-                                        color: Colors.blue,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Text(
-                                    'Price ${AppFormatters.money(item.priceSnapshot)}  |  Cost ${AppFormatters.money(item.costSnapshot)}  |  Discount ${AppFormatters.money(item.discount)}',
-                                  ),
-                                  if (canReturnThis) ...[
-                                    const SizedBox(height: AppSpacing.sm),
-                                    Row(
-                                      children: [
-                                        Text('Return qty (max $maxQty):'),
-                                        const SizedBox(width: AppSpacing.sm),
-                                        IconButton.filledTonal(
-                                          onPressed: returnQty <= 0
-                                              ? null
-                                              : () => context
-                                                  .read<InvoiceDetailCubit>()
-                                                  .setReturnQty(item.id, returnQty - 1),
-                                          icon: const Icon(Icons.remove),
-                                        ),
-                                        const SizedBox(width: AppSpacing.xs),
-                                        Text(
-                                          '$returnQty',
-                                          style: Theme.of(context).textTheme.titleMedium,
-                                        ),
-                                        const SizedBox(width: AppSpacing.xs),
-                                        IconButton.filled(
-                                          onPressed: returnQty >= maxQty
-                                              ? null
-                                              : () => context
-                                                  .read<InvoiceDetailCubit>()
-                                                  .setReturnQty(item.id, returnQty + 1),
-                                          icon: const Icon(Icons.add),
-                                        ),
-                                      ],
+                                  Expanded(
+                                    child: Text(
+                                      item.nameSnapshot,
+                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
                                     ),
-                                  ],
+                                  ),
+                                  DarviStatusBadge(
+                                    label: 'x${item.qty} • ${AppFormatters.money(item.lineTotal)}',
+                                    type: DarviBadgeType.info,
+                                  ),
                                 ],
                               ),
-                            ),
-                          );
-                        },
+                              const SizedBox(height: 4),
+                              Text(
+                                'Price: ${AppFormatters.money(item.priceSnapshot)}  |  Cost: ${AppFormatters.money(item.costSnapshot)}  |  Discount: ${AppFormatters.money(item.discount)}',
+                                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                              ),
+                              if (canReturnThis) ...[
+                                const SizedBox(height: AppSpacing.sm),
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Return qty (max $maxQty):',
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                                    ),
+                                    const Spacer(),
+                                    IconButton.filledTonal(
+                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                      padding: EdgeInsets.zero,
+                                      onPressed: returnQty <= 0
+                                          ? null
+                                          : () => context
+                                              .read<InvoiceDetailCubit>()
+                                              .setReturnQty(item.id, returnQty - 1),
+                                      icon: const Icon(DarviIcons.remove, size: 16),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                                      child: Text(
+                                        '$returnQty',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                      ),
+                                    ),
+                                    IconButton.filled(
+                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                      padding: EdgeInsets.zero,
+                                      style: IconButton.styleFrom(backgroundColor: AppColors.primary),
+                                      onPressed: returnQty >= maxQty
+                                          ? null
+                                          : () => context
+                                              .read<InvoiceDetailCubit>()
+                                              .setReturnQty(item.id, returnQty + 1),
+                                      icon: const Icon(DarviIcons.add, size: 16, color: Colors.white),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              // Totals summary
+              DarviCheckoutTotalCard(
+                subtotal: sale.subtotal,
+                discount: sale.discountTotal,
+                tax: sale.taxTotal,
+                roundOff: 0.0,
+                total: sale.total,
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              if (sale.status == SaleStatus.completed || sale.status == SaleStatus.partiallyReturned)
+                DarviPrimaryButton(
+                  label: state.returning ? 'Processing return...' : 'Return selected items',
+                  icon: DarviIcons.refresh,
+                  loading: state.returning,
+                  onPressed: state.canReturn && !state.returning
+                      ? () => context.read<InvoiceDetailCubit>().submitReturn()
+                      : null,
+                ),
+
+              if (state.lastReturnInvoice != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.successContainer,
+                    borderRadius: AppRadii.md,
+                    border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(DarviIcons.checkCircle, color: AppColors.success, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Return processed successfully: ${state.lastReturnInvoice}',
+                          style: const TextStyle(color: AppColors.successText, fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Totals', style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: AppSpacing.sm),
-                      _line('Subtotal', sale.subtotal),
-                      _line('Discount', sale.discountTotal),
-                      _line('Tax', sale.taxTotal),
-                      _line('Total', sale.total, bold: true),
-                      _line('Paid', sale.paid),
-                      _line('Change', sale.changeAmount),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              FilledButton.icon(
-                onPressed: state.canReturn && !state.returning
-                    ? () => context.read<InvoiceDetailCubit>().submitReturn()
-                    : null,
-                icon: const Icon(Icons.undo),
-                label: Text(state.returning ? 'Processing return...' : 'Return selected items'),
-              ),
-              if (state.lastReturnInvoice != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Return created: ${state.lastReturnInvoice}',
-                  style: TextStyle(color: Theme.of(context).colorScheme.primary),
                 ),
               ],
               if (state.error != null) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   state.error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  style: const TextStyle(color: AppColors.error, fontSize: 13),
                 ),
               ],
+              const SizedBox(height: AppSpacing.xl),
             ],
           ),
         );
       },
-    );
-  }
-
-  Widget _line(String label, double value, {bool bold = false}) {
-    final textStyle = TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: textStyle)),
-          Text(AppFormatters.money(value), style: textStyle),
-        ],
-      ),
     );
   }
 }

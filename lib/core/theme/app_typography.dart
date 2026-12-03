@@ -10,7 +10,7 @@ class AppTypography {
     FontFeature.tabularFigures(),
   ];
 
-  static const TextStyle h1 = TextStyle(
+  static const TextStyle displayHero = TextStyle(
     fontFamily: fontFamily,
     fontSize: 28,
     fontWeight: FontWeight.w800,
@@ -19,25 +19,25 @@ class AppTypography {
     height: 1.25,
   );
 
-  static const TextStyle h2 = TextStyle(
+  static const TextStyle pageTitle = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: FontWeight.w700,
     color: AppColors.textPrimary,
     letterSpacing: -0.3,
     height: 1.3,
   );
 
-  static const TextStyle h3 = TextStyle(
+  static const TextStyle sectionTitle = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: FontWeight.w700,
     color: AppColors.textPrimary,
     letterSpacing: -0.2,
     height: 1.35,
   );
 
-  static const TextStyle titleMedium = TextStyle(
+  static const TextStyle cardTitle = TextStyle(
     fontFamily: fontFamily,
     fontSize: 15,
     fontWeight: FontWeight.w600,
@@ -45,6 +45,44 @@ class AppTypography {
     height: 1.4,
   );
 
+  static const TextStyle body = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.w400,
+    color: AppColors.textPrimary,
+    height: 1.45,
+  );
+
+  static const TextStyle supporting = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 12.5,
+    fontWeight: FontWeight.w400,
+    color: AppColors.textSecondary,
+    height: 1.4,
+  );
+
+  static const TextStyle metadata = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 11.5,
+    fontWeight: FontWeight.w500,
+    color: AppColors.textMuted,
+    height: 1.2,
+  );
+
+  static const TextStyle financialTotal = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 24,
+    fontWeight: FontWeight.w800,
+    color: AppColors.textPrimary,
+    letterSpacing: -0.5,
+    fontFeatures: tabularFigures,
+  );
+
+  // Standard Heading Aliases
+  static const TextStyle h1 = displayHero;
+  static const TextStyle h2 = pageTitle;
+  static const TextStyle h3 = sectionTitle;
+  static const TextStyle titleMedium = cardTitle;
   static const TextStyle titleSmall = TextStyle(
     fontFamily: fontFamily,
     fontSize: 13,

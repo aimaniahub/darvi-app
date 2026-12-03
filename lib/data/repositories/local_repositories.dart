@@ -15,3 +15,4 @@ export 'local_crm_repository.dart';
 export 'local_quotation_repository.dart';
 export 'local_booking_repository.dart';
 export 'local_delivery_repository.dart';
+export 'local_employee_request_repository.dart';

@@ -99,150 +99,149 @@ class _PlotEditorDialogState extends State<PlotEditorDialog> {
     final isEdit = widget.plot != null;
 
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       title: Row(
         children: [
           Icon(Icons.landscape, color: Theme.of(context).primaryColor),
           const SizedBox(width: 8),
-          Text(isEdit ? 'Edit Farmland Plot' : 'Register New Farmland Plot'),
+          Expanded(
+            child: Text(
+              isEdit ? 'Edit Farmland Plot' : 'Register New Farmland Plot',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
       content: SizedBox(
         width: 520,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<int>(
-                  initialValue: _selectedProjectId,
-                  decoration: const InputDecoration(labelText: 'Project *', prefixIcon: Icon(Icons.apartment)),
-                  items: widget.projects.map((p) {
-                    return DropdownMenuItem<int>(
-                      value: p.id,
-                      child: Text('${p.name} (${p.code})'),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() {
-                        _selectedProjectId = val;
-                        _autoGenerateUniqueId();
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompact = constraints.maxWidth < 380;
+
+            Widget pairRow(Widget first, Widget second) {
+              if (isCompact) {
+                return Column(
                   children: [
-                    Expanded(
-                      child: TextFormField(
+                    first,
+                    const SizedBox(height: 12),
+                    second,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: first),
+                  const SizedBox(width: 12),
+                  Expanded(child: second),
+                ],
+              );
+            }
+
+            return Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<int>(
+                      initialValue: _selectedProjectId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Project *', prefixIcon: Icon(Icons.apartment)),
+                      items: widget.projects.map((p) {
+                        return DropdownMenuItem<int>(
+                          value: p.id,
+                          child: Text('${p.name} (${p.code})', overflow: TextOverflow.ellipsis),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedProjectId = val;
+                            _autoGenerateUniqueId();
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    pairRow(
+                      TextFormField(
                         controller: _plotNumCtrl,
                         decoration: const InputDecoration(labelText: 'Plot No. *', hintText: 'e.g. A-15'),
                         validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
+                      TextFormField(
                         controller: _uniqueIdCtrl,
                         decoration: const InputDecoration(labelText: 'Unique Plot ID *', hintText: 'e.g. VK-P1-A15'),
                         validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
+                    const SizedBox(height: 12),
+                    pairRow(
+                      TextFormField(
                         controller: _dimCtrl,
                         decoration: const InputDecoration(labelText: 'Dimensions *', hintText: 'e.g. 40 x 60 ft'),
                         validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
+                      TextFormField(
                         controller: _areaCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(labelText: 'Area (Sq. Ft.) *', hintText: '2400'),
                         validator: (v) => (double.tryParse(v ?? '') ?? 0) <= 0 ? 'Invalid area' : null,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
+                    const SizedBox(height: 12),
+                    pairRow(
+                      TextFormField(
                         controller: _basePriceCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(labelText: 'Rate (₹ / Sq.Ft.) *', hintText: '500'),
                         validator: (v) => (double.tryParse(v ?? '') ?? 0) <= 0 ? 'Invalid rate' : null,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
+                      TextFormField(
                         controller: _totalPriceCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(labelText: 'Total Valuation (₹) *', hintText: '1200000'),
                         validator: (v) => (double.tryParse(v ?? '') ?? 0) <= 0 ? 'Invalid valuation' : null,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
+                    const SizedBox(height: 12),
+                    pairRow(
+                      TextFormField(
                         controller: _surveyCtrl,
                         decoration: const InputDecoration(labelText: 'Survey No.', hintText: 'e.g. Sy No 142/2A'),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
+                      DropdownButtonFormField<String>(
                         value: _status,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Status'),
                         items: const [
-                          DropdownMenuItem(value: 'available', child: Text('Available')),
-                          DropdownMenuItem(value: 'reserved', child: Text('Reserved')),
-                          DropdownMenuItem(value: 'booked', child: Text('Booked')),
-                          DropdownMenuItem(value: 'sold', child: Text('Sold')),
+                          DropdownMenuItem(value: 'available', child: Text('Available', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'reserved', child: Text('Reserved', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'booked', child: Text('Booked', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'sold', child: Text('Sold', overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: (val) {
                           if (val != null) setState(() => _status = val);
                         },
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        value: _facing,
-                        decoration: const InputDecoration(labelText: 'Plot Facing Direction'),
-                        items: const [
-                          DropdownMenuItem(value: 'East', child: Text('East Facing')),
-                          DropdownMenuItem(value: 'North', child: Text('North Facing')),
-                          DropdownMenuItem(value: 'West', child: Text('West Facing')),
-                          DropdownMenuItem(value: 'South', child: Text('South Facing')),
-                          DropdownMenuItem(value: 'North-East', child: Text('North-East Corner')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) setState(() => _facing = val);
-                        },
-                      ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _facing,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Plot Facing Direction'),
+                      items: const [
+                        DropdownMenuItem(value: 'East', child: Text('East Facing', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 'North', child: Text('North Facing', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 'West', child: Text('West Facing', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 'South', child: Text('South Facing', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 'North-East', child: Text('North-East Corner', overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setState(() => _facing = val);
+                      },
                     ),
-                  ],
-                ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _cropCtrl,
@@ -270,9 +269,11 @@ class _PlotEditorDialogState extends State<PlotEditorDialog> {
                     hintText: 'Plot orientation, special terms, etc.',
                   ),
                 ),
-              ],
-            ),
-          ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
       actions: [

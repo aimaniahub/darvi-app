@@ -6,6 +6,7 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/state/app_cubit.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../cubit/dashboard_cubit.dart';
 import '../cubit/dashboard_state.dart';
@@ -255,19 +256,76 @@ class _HomeDashboardView extends StatelessWidget {
             onRefresh: () => context.read<DashboardCubit>().load(period: state.selectedPeriod),
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
-              children: [
-                const DashboardQuickActions(),
-                const SizedBox(height: AppSpacing.lg),
-                DashboardKpiGrid(kpis: state.kpis),
-                const SizedBox(height: AppSpacing.lg),
-                DashboardChartsSection(
-                  state: state,
-                  onPeriodChanged: (period) => context.read<DashboardCubit>().changePeriod(period),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                DashboardActivityFeed(state: state),
-                const SizedBox(height: AppSpacing.xxl),
-              ],
+              children: () {
+                bool isAdmin = true;
+                try {
+                  isAdmin = context.watch<AppCubit>().isAdmin;
+                } catch (_) {}
+
+                if (!isAdmin) {
+                  return <Widget>[
+                    DarviContentCard(
+                      backgroundColor: AppColors.primaryContainer.withValues(alpha: 0.45),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Employee Billing Workspace',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Create bills or quotations and send them to Admin for approval. Once approved, print receipts or show customer QR codes from My Requests.',
+                            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DarviPrimaryButton(
+                                  label: 'New Bill',
+                                  icon: DarviIcons.posBilling,
+                                  onPressed: () => context.go('/pos'),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: DarviSecondaryButton(
+                                  label: 'My Requests',
+                                  icon: DarviIcons.checkCircle,
+                                  onPressed: () => context.go('/employee-requests'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const DashboardQuickActions(),
+                    const SizedBox(height: AppSpacing.xxl),
+                  ];
+                }
+
+                return <Widget>[
+                  const DashboardQuickActions(),
+                  const SizedBox(height: AppSpacing.lg),
+                  DashboardKpiGrid(kpis: state.kpis),
+                  const SizedBox(height: AppSpacing.lg),
+                  DashboardChartsSection(
+                    state: state,
+                    onPeriodChanged: (period) => context.read<DashboardCubit>().changePeriod(period),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  DashboardActivityFeed(state: state),
+                  const SizedBox(height: AppSpacing.xxl),
+                ];
+              }(),
             ),
           ),
         );

@@ -19,6 +19,9 @@ import '../../features/products/presentation/pages/inventory_operations_page.dar
 import '../../features/purchases/presentation/pages/purchases_page.dart';
 import '../../features/quotations/presentation/pages/quotations_page.dart';
 import '../../features/reports/presentation/pages/reports_page.dart';
+import '../../features/requests/presentation/pages/admin_requests_page.dart';
+import '../../features/requests/presentation/pages/employee_payouts_page.dart';
+import '../../features/requests/presentation/pages/employee_requests_page.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/shell/presentation/pages/app_shell_page.dart';
 import '../../data/local/db/app_database.dart';
@@ -32,13 +35,30 @@ class AppRouter {
           refreshListenable: GoRouterRefreshStream(dependencies.appCubit.stream),
           redirect: (context, state) {
             final isAuthenticated = dependencies.appCubit.state.isAuthenticated;
-            final isLoginRoute = state.uri.path == '/login';
+            final isAdmin = dependencies.appCubit.isAdmin;
+            final path = state.uri.path;
+            final isLoginRoute = path == '/login';
 
             if (!isAuthenticated && !isLoginRoute) {
               return '/login';
             }
             if (isAuthenticated && isLoginRoute) {
               return '/home';
+            }
+            if (isAuthenticated && !isAdmin) {
+              const employeeAllowed = [
+                '/home',
+                '/pos',
+                '/quotations',
+                '/employee-requests',
+                '/employee-payouts',
+                '/attendance',
+                '/parties',
+              ];
+              final allowed = employeeAllowed.any((p) => path == p || path.startsWith('$p/'));
+              if (!allowed) {
+                return '/home';
+              }
             }
             return null;
           },
@@ -136,6 +156,22 @@ class AppRouter {
                 GoRoute(
                   path: '/settings',
                   builder: (context, state) => const SettingsPage(),
+                ),
+                GoRoute(
+                  path: '/admin-requests',
+                  builder: (context, state) => const AdminRequestsPage(),
+                ),
+                GoRoute(
+                  path: '/employee-requests',
+                  builder: (context, state) => const EmployeeRequestsPage(),
+                ),
+                GoRoute(
+                  path: '/employee-payouts',
+                  builder: (context, state) => const EmployeePayoutsPage(),
+                ),
+                GoRoute(
+                  path: '/attendance',
+                  builder: (context, state) => const EmployeesPage(initialTab: 1),
                 ),
               ],
             ),

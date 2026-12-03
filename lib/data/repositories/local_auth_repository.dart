@@ -56,19 +56,22 @@ class LocalAuthRepository implements AuthRepository {
 
   @override
   Future<UserRole?> loginWithPin(String pin) async {
-    // 1. Try to check users table for matching PIN
+    final trimmed = pin.trim();
+    // 1. Check non-admin users table for matching PIN (never elevate PIN login to admin)
     try {
-      final rows = await _db.customSelect('SELECT * FROM users WHERE is_active = 1').get();
+      final rows = await _db.customSelect(
+        "SELECT * FROM users WHERE is_active = 1 AND role != 'admin'",
+      ).get();
       for (final row in rows) {
         final data = row.data;
         final salt = data['salt'] as String? ?? '';
         final storedPinHash = data['pin_hash'] as String?;
         if (storedPinHash != null) {
-          final verifyResult = HashHelper.verify(pin.trim(), storedPinHash, legacySalt: salt);
+          final verifyResult = HashHelper.verify(trimmed, storedPinHash, legacySalt: salt);
           if (verifyResult.isValid) {
             final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
             if (verifyResult.needsRehash) {
-              final newHash = HashHelper.hashPin(pin.trim());
+              final newHash = HashHelper.hashPin(trimmed);
               await _db.customStatement('UPDATE users SET pin_hash = ?, last_login_at = ? WHERE id = ?', [newHash, nowSeconds, data['id']]);
             } else {
               await _db.customStatement('UPDATE users SET last_login_at = ? WHERE id = ?', [nowSeconds, data['id']]);
@@ -79,17 +82,31 @@ class LocalAuthRepository implements AuthRepository {
               username: data['username'] as String? ?? 'user',
               module: 'auth',
               action: 'pin_login',
-              details: 'User logged in via Quick PIN',
+              details: 'Employee logged in via Quick PIN',
             );
-            return UserRoleX.fromValue(roleStr);
+            final parsed = UserRoleX.fromValue(roleStr);
+            return parsed == UserRole.admin ? UserRole.cashier : parsed;
           }
         }
       }
     } catch (_) {}
 
-    // 2. Legacy fallback to app_settings table
+    // 2. Check employees table login_pin for non-admin staff
+    try {
+      final empRows = await _db.customSelect(
+        "SELECT * FROM employees WHERE is_active = 1 AND login_pin = ? AND role != 'admin' LIMIT 1",
+        variables: [Variable.withString(trimmed)],
+      ).get();
+      if (empRows.isNotEmpty) {
+        final roleStr = empRows.first.data['role'] as String? ?? 'cashier';
+        final parsed = UserRoleX.fromValue(roleStr);
+        return parsed == UserRole.admin ? UserRole.cashier : parsed;
+      }
+    } catch (_) {}
+
+    // 3. Legacy fallback to app_settings table (cashierPin)
     final settings = await _settings();
-    if (settings.cashierPin == pin) {
+    if (settings.cashierPin == trimmed) {
       return UserRole.cashier;
     }
     return null;

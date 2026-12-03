@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/state/app_cubit.dart';
+import '../../../../core/theme/darvi_icons.dart';
 import '../../../../data/local/seed/seed_data.dart';
 
 class AppShellPage extends StatelessWidget {
@@ -45,72 +45,136 @@ class AppShellPage extends StatelessWidget {
     openDrawer(context);
   }
 
-  static const _mobileTabs = [
+  static const _adminMobileTabs = [
     '/home',
     '/pos',
     '/products',
     '/crm',
   ];
 
-  int get _currentMobileIndex {
-    for (var i = 0; i < _mobileTabs.length; i++) {
-      if (currentPath.startsWith(_mobileTabs[i])) return i;
+  static const _employeeMobileTabs = [
+    '/home',
+    '/pos',
+    '/employee-requests',
+    '/attendance',
+  ];
+
+  int _currentMobileIndex(bool isAdmin) {
+    if (currentPath.startsWith('/home')) return 0;
+    if (currentPath.startsWith('/pos')) return 1;
+    if (isAdmin) {
+      if (currentPath.startsWith('/products') ||
+          currentPath.startsWith('/inventory') ||
+          currentPath.startsWith('/purchases')) {
+        return 2;
+      }
+      if (currentPath.startsWith('/crm') ||
+          currentPath.startsWith('/plots') ||
+          currentPath.startsWith('/bookings') ||
+          currentPath.startsWith('/quotations')) {
+        return 3;
+      }
+    } else {
+      if (currentPath.startsWith('/employee-requests')) return 2;
+      if (currentPath.startsWith('/attendance')) return 3;
     }
-    return 4; // 'More' if outside the 4 main tabs
+    return 4; // 'Menu' if outside the 4 main tabs
+  }
+
+  bool _resolveIsAdmin(BuildContext context) {
+    try {
+      return context.watch<AppCubit>().isAdmin;
+    } catch (_) {
+      return true;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isMobile = MediaQuery.of(context).size.width < 720;
+    final isAdmin = _resolveIsAdmin(context);
+    final selectedIdx = _currentMobileIndex(isAdmin);
+    final tabs = isAdmin ? _adminMobileTabs : _employeeMobileTabs;
 
     return Scaffold(
       key: AppShellPage.scaffoldKey,
-      endDrawer: _buildAppDrawer(context),
+      endDrawer: _buildAppDrawer(context, isAdmin),
       body: child,
       bottomNavigationBar: isMobile
-          ? NavigationBar(
-              selectedIndex: _currentMobileIndex,
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(TablerIcons.layoutDashboard),
-                  selectedIcon: Icon(TablerIcons.layoutDashboardFilled),
-                  label: 'Home',
-                ),
-                NavigationDestination(
-                  icon: Icon(TablerIcons.receipt),
-                  selectedIcon: Icon(TablerIcons.receiptFilled),
-                  label: 'Billing',
-                ),
-                NavigationDestination(
-                  icon: Icon(TablerIcons.packages),
-                  selectedIcon: Icon(TablerIcons.packages),
-                  label: 'Stock',
-                ),
-                NavigationDestination(
-                  icon: Icon(TablerIcons.users),
-                  selectedIcon: Icon(TablerIcons.users),
-                  label: 'CRM',
-                ),
-                NavigationDestination(
-                  icon: Icon(TablerIcons.menu2),
-                  selectedIcon: Icon(TablerIcons.menu2),
-                  label: 'Menu',
-                ),
-              ],
-              onDestinationSelected: (index) {
-                if (index == 4) {
-                  openDrawer(context);
-                  return;
-                }
-                if (index == _currentMobileIndex) return;
-                context.go(_mobileTabs[index]);
-              },
+          ? SafeArea(
+              top: false,
+              child: NavigationBar(
+                selectedIndex: selectedIdx,
+                destinations: isAdmin
+                    ? const [
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.dashboard),
+                          selectedIcon: Icon(DarviIcons.dashboard),
+                          label: 'Home',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.posBilling),
+                          selectedIcon: Icon(DarviIcons.posBilling),
+                          label: 'Billing',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.products),
+                          selectedIcon: Icon(DarviIcons.products),
+                          label: 'Stock',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.crm),
+                          selectedIcon: Icon(DarviIcons.crm),
+                          label: 'CRM',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.menu),
+                          selectedIcon: Icon(DarviIcons.menu),
+                          label: 'Menu',
+                        ),
+                      ]
+                    : const [
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.dashboard),
+                          selectedIcon: Icon(DarviIcons.dashboard),
+                          label: 'Home',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.posBilling),
+                          selectedIcon: Icon(DarviIcons.posBilling),
+                          label: 'Billing',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.checkCircle),
+                          selectedIcon: Icon(DarviIcons.checkCircle),
+                          label: 'Requests',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.calendar),
+                          selectedIcon: Icon(DarviIcons.calendar),
+                          label: 'Attendance',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(DarviIcons.menu),
+                          selectedIcon: Icon(DarviIcons.menu),
+                          label: 'Menu',
+                        ),
+                      ],
+                onDestinationSelected: (index) {
+                  if (index == 4) {
+                    openDrawer(context);
+                    return;
+                  }
+                  if (index == selectedIdx) return;
+                  context.go(tabs[index]);
+                },
+              ),
             )
           : null,
     );
   }
 
-  Widget _buildAppDrawer(BuildContext context) {
+  Widget _buildAppDrawer(BuildContext context, bool isAdmin) {
     return Drawer(
       child: SafeArea(
         child: Column(
@@ -136,7 +200,7 @@ class AppShellPage extends StatelessWidget {
                     child: Image.asset(
                       'assets/darvi_icon.png',
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(TablerIcons.leaf, color: AppColors.primary, size: 26),
+                      errorBuilder: (_, __, ___) => const Icon(DarviIcons.leaf, color: AppColors.primary, size: 26),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -160,7 +224,7 @@ class AppShellPage extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(TablerIcons.x, size: 20),
+                    icon: const Icon(DarviIcons.close, size: 20),
                     tooltip: 'Close Menu',
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -172,41 +236,56 @@ class AppShellPage extends StatelessWidget {
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                children: [
-                  // Operations
-                  const _SectionHeader(title: 'OPERATIONS'),
-                  _DrawerItem(icon: TablerIcons.layoutDashboard, label: 'Dashboard', path: '/home', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.receipt, label: 'POS Billing', path: '/pos', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.truckDelivery, label: 'Deliveries & Logistics', path: '/deliveries', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.fileInvoice, label: 'Quotations', path: '/quotations', current: currentPath),
+                children: isAdmin
+                    ? [
+                        // Operations
+                        const _SectionHeader(title: 'OPERATIONS'),
+                        _DrawerItem(icon: DarviIcons.dashboard, label: 'Dashboard', path: '/home', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.posBilling, label: 'POS Billing', path: '/pos', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.checkCircle, label: 'Employee Requests', path: '/admin-requests', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.deliveries, label: 'Deliveries & Logistics', path: '/deliveries', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.quotations, label: 'Quotations', path: '/quotations', current: currentPath),
 
-                  const Divider(height: 16),
-                  // Catalog & Inventory
-                  const _SectionHeader(title: 'CATALOG & INVENTORY'),
-                  _DrawerItem(icon: TablerIcons.packages, label: 'Products Catalog', path: '/products', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.buildingStore, label: 'Stock & Inventory Central', path: '/inventory', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.shoppingBag, label: 'Purchases & Inward Stock', path: '/purchases', current: currentPath),
+                        const Divider(height: 16),
+                        // Catalog & Inventory
+                        const _SectionHeader(title: 'CATALOG & INVENTORY'),
+                        _DrawerItem(icon: DarviIcons.products, label: 'Products Catalog', path: '/products', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.inventory, label: 'Stock & Inventory Central', path: '/inventory', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.purchases, label: 'Purchases & Inward Stock', path: '/purchases', current: currentPath),
 
-                  const Divider(height: 16),
-                  // Vikshha Farmlands
-                  const _SectionHeader(title: 'VIKSHHA FARMLANDS'),
-                  _DrawerItem(icon: TablerIcons.users, label: 'Farmland CRM & Leads', path: '/crm', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.trees, label: 'Projects & Plots', path: '/plots', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.bookmark, label: 'Plot Bookings & Deeds', path: '/bookings', current: currentPath),
+                        const Divider(height: 16),
+                        // Vikshha Farmlands
+                        const _SectionHeader(title: 'VIKSHHA FARMLANDS'),
+                        _DrawerItem(icon: DarviIcons.crm, label: 'Farmland CRM & Leads', path: '/crm', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.plots, label: 'Projects & Plots', path: '/plots', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.bookings, label: 'Plot Bookings & Deeds', path: '/bookings', current: currentPath),
 
-                  const Divider(height: 16),
-                  // Financials & HR
-                  const _SectionHeader(title: 'FINANCIALS & HR'),
-                  _DrawerItem(icon: TablerIcons.wallet, label: 'Accounts & Ledger', path: '/financials', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.addressBook, label: 'Customers & Suppliers', path: '/parties', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.idBadge, label: 'Employees, Attendance & Payroll', path: '/employees', current: currentPath),
-                  _DrawerItem(icon: TablerIcons.chartBar, label: 'Reports & Business Analytics', path: '/reports', current: currentPath),
+                        const Divider(height: 16),
+                        // Financials & HR
+                        const _SectionHeader(title: 'FINANCIALS & HR'),
+                        _DrawerItem(icon: DarviIcons.accounts, label: 'Accounts & Ledger', path: '/financials', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.parties, label: 'Customers & Suppliers', path: '/parties', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.employees, label: 'Employees, Attendance & Payroll', path: '/employees', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.reports, label: 'Reports & Business Analytics', path: '/reports', current: currentPath),
 
-                  const Divider(height: 16),
-                  // System
-                  const _SectionHeader(title: 'SYSTEM'),
-                  _DrawerItem(icon: TablerIcons.settings, label: 'System Settings', path: '/settings', current: currentPath),
-                ],
+                        const Divider(height: 16),
+                        // System
+                        const _SectionHeader(title: 'SYSTEM'),
+                        _DrawerItem(icon: DarviIcons.settings, label: 'System Settings', path: '/settings', current: currentPath),
+                      ]
+                    : [
+                        // Employee-focused Navigation
+                        const _SectionHeader(title: 'EMPLOYEE WORKSPACE'),
+                        _DrawerItem(icon: DarviIcons.dashboard, label: 'Dashboard', path: '/home', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.posBilling, label: 'POS Billing', path: '/pos', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.quotations, label: 'Quotations', path: '/quotations', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.checkCircle, label: 'My Requests & Billed Customers', path: '/employee-requests', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.calendar, label: 'My Attendance & Leave', path: '/attendance', current: currentPath),
+                        _DrawerItem(icon: DarviIcons.accounts, label: 'My Payouts & Incentives', path: '/employee-payouts', current: currentPath),
+                        const Divider(height: 16),
+                        const _SectionHeader(title: 'CUSTOMERS'),
+                        _DrawerItem(icon: DarviIcons.parties, label: 'Customers', path: '/parties', current: currentPath),
+                      ],
               ),
             ),
 
@@ -223,7 +302,7 @@ class AppShellPage extends StatelessWidget {
                     foregroundColor: AppColors.error,
                     side: const BorderSide(color: AppColors.error),
                   ),
-                  icon: const Icon(TablerIcons.logout, size: 18),
+                  icon: const Icon(DarviIcons.logout, size: 18),
                   label: const Text('Logout Session'),
                   onPressed: () {
                     Navigator.of(context).pop();
@@ -283,23 +362,26 @@ class _DrawerItem extends StatelessWidget {
         color: selected ? AppColors.primaryContainer.withValues(alpha: 0.7) : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: ListTile(
-        dense: true,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        leading: Icon(icon, color: selected ? AppColors.primary : Colors.grey.shade700, size: 20),
-        title: Text(
-          label,
-          style: TextStyle(
-            fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-            fontSize: 13.5,
-            color: selected ? AppColors.primaryDark : AppColors.textPrimary,
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
+          dense: true,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          leading: Icon(icon, color: selected ? AppColors.primary : Colors.grey.shade700, size: 20),
+          title: Text(
+            label,
+            style: TextStyle(
+              fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+              fontSize: 13.5,
+              color: selected ? AppColors.primaryDark : AppColors.textPrimary,
+            ),
           ),
+          selected: selected,
+          onTap: () {
+            Navigator.of(context).pop();
+            if (!selected) context.go(path);
+          },
         ),
-        selected: selected,
-        onTap: () {
-          Navigator.of(context).pop();
-          if (!selected) context.go(path);
-        },
       ),
     );
   }

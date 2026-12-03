@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
@@ -25,14 +26,14 @@ class PosThermalReceiptPreview extends StatelessWidget {
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
         child: Container(
-          width: 320, // Approximate physical 58mm scale representation
+          width: 330,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           decoration: BoxDecoration(
             color: const Color(0xFFFDFDFD),
             borderRadius: AppRadii.sm,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.15),
+                color: Colors.black.withValues(alpha: 0.12),
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
@@ -42,7 +43,16 @@ class PosThermalReceiptPreview extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header
+              // Top Brand Logo
+              Center(
+                child: Image.asset(
+                  'assets/darvi_logo.png',
+                  height: 48,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+              const SizedBox(height: 6),
               const Text(
                 'DARVI GROUP AGRI TECH',
                 textAlign: TextAlign.center,
@@ -64,11 +74,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
                 style: TextStyle(fontFamily: 'Courier', fontSize: 11),
               ),
               const SizedBox(height: 6),
-              const Text(
-                '================================',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
-              ),
+              const Divider(thickness: 1.2, color: Colors.black87),
               const Text(
                 'TAX INVOICE',
                 textAlign: TextAlign.center,
@@ -78,11 +84,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const Text(
-                '--------------------------------',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11),
-              ),
+              const Divider(thickness: 0.8, color: Colors.black54),
 
               // Invoice Details
               _receiptRow('Invoice No:', sale.invoiceNo),
@@ -92,51 +94,119 @@ class PosThermalReceiptPreview extends StatelessWidget {
               ),
               _receiptRow('Cashier   :', cashierName),
               _receiptRow('Customer  :', customerName ?? 'Walk-in Customer'),
-              const Text(
-                '--------------------------------',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11),
-              ),
+              const Divider(thickness: 0.8, color: Colors.black54),
 
-              // Column Headers
-              const Text(
-                'ITEM              QTY     TOTAL',
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+              // Properly Aligned Product Table Header
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Text(
+                        'ITEM',
+                        style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 34,
+                      child: Text(
+                        'QTY',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 56,
+                      child: Text(
+                        'RATE',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 64,
+                      child: Text(
+                        'AMT',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const Text(
-                '--------------------------------',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11),
-              ),
+              const Divider(thickness: 0.8, color: Colors.black54),
 
-              // Items
+              // Properly Aligned Product Rows
               ...items.map((it) {
-                final name = it.name.length > 17 ? it.name.substring(0, 16) : it.name.padRight(17);
-                final qty = '${it.qty}'.padLeft(4);
-                final total = it.lineTotal.toStringAsFixed(2).padLeft(9);
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(vertical: 2.5),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '$name$qty$total',
-                        style: const TextStyle(fontFamily: 'Courier', fontSize: 11),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Text(
+                              it.name,
+                              style: const TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 34,
+                            child: Text(
+                              '${it.qty}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontFamily: 'Courier',
+                                fontSize: 11,
+                                fontFeatures: AppTypography.tabularFigures,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 56,
+                            child: Text(
+                              it.price.toStringAsFixed(2),
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontFamily: 'Courier',
+                                fontSize: 11,
+                                fontFeatures: AppTypography.tabularFigures,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 64,
+                            child: Text(
+                              it.lineTotal.toStringAsFixed(2),
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontFamily: 'Courier',
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                fontFeatures: AppTypography.tabularFigures,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '  @ ${it.price.toStringAsFixed(2)}${it.discount > 0 ? " (Disc: ${it.discount.toStringAsFixed(2)})" : ""}',
-                        style: TextStyle(fontFamily: 'Courier', fontSize: 10, color: Colors.grey.shade700),
-                      ),
+                      if (it.discount > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Text(
+                            '  Disc: -₹${it.discount.toStringAsFixed(2)}',
+                            style: TextStyle(fontFamily: 'Courier', fontSize: 10, color: Colors.grey.shade700),
+                          ),
+                        ),
                     ],
                   ),
                 );
               }),
 
-              const Text(
-                '--------------------------------',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11),
-              ),
+              const Divider(thickness: 0.8, color: Colors.black54),
 
               // Calculations
               _receiptRow('Subtotal :', AppFormatters.money(sale.subtotal, currency: "INR")),
@@ -148,11 +218,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
               ],
               if (sale.roundOff != 0)
                 _receiptRow('Round-Off:', sale.roundOff.toStringAsFixed(2)),
-              const Text(
-                '--------------------------------',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11),
-              ),
+              const Divider(thickness: 0.8, color: Colors.black54),
               _receiptRow(
                 'GRAND TOTAL:',
                 AppFormatters.money(sale.total, currency: "INR"),
@@ -167,11 +233,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
                 _receiptRow('Balance Due:', AppFormatters.money(sale.total - sale.paid, currency: "INR")),
 
               const SizedBox(height: 8),
-              const Text(
-                '================================',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11),
-              ),
+              const Divider(thickness: 1.2, color: Colors.black87),
               const SizedBox(height: 4),
               const Text(
                 'Improving Agriculture,\nImproving lives.',
@@ -184,11 +246,40 @@ class PosThermalReceiptPreview extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Goods once sold will not be\ntaken back or exchanged.\nThank You! Visit Again.',
+                'Goods once sold will not be\ntaken back or exchanged.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontFamily: 'Courier', fontSize: 10),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+
+              // Website QR Code from Assets + Thank You
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: Colors.grey.shade300),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: SvgPicture.asset(
+                    'assets/logo/qr-code.svg',
+                    width: 84,
+                    height: 84,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Thank You! Visit Again.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+              const Text(
+                'www.darvigroups.com',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Courier', fontSize: 10, color: Colors.black87),
+              ),
+              const SizedBox(height: 6),
               const Text(
                 '* * * END OF RECEIPT * * *',
                 textAlign: TextAlign.center,
@@ -226,6 +317,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
               fontFamily: 'Courier',
               fontSize: fontSize,
               fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              fontFeatures: AppTypography.tabularFigures,
             ),
           ),
         ],
@@ -233,4 +325,3 @@ class PosThermalReceiptPreview extends StatelessWidget {
     );
   }
 }
-

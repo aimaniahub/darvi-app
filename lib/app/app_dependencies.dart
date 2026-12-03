@@ -33,6 +33,7 @@ class AppDependencies {
     required this.quotationRepository,
     required this.bookingRepository,
     required this.deliveryRepository,
+    required this.employeeRequestRepository,
     required this.syncService,
     required this.printerService,
     required this.barcodeScannerService,
@@ -60,6 +61,7 @@ class AppDependencies {
   final QuotationRepository quotationRepository;
   final BookingRepository bookingRepository;
   final DeliveryRepository deliveryRepository;
+  final LocalEmployeeRequestRepository employeeRequestRepository;
 
   final SyncService syncService;
   final PrinterService printerService;
@@ -90,6 +92,11 @@ class AppDependencies {
     final salesRepository = LocalSalesRepository(database, ledgerRepository);
     final partyRepository = LocalPartyRepository(database, ledgerRepository);
     final reportsRepository = LocalReportsRepository(database, productRepository);
+    final employeeRequestRepository = LocalEmployeeRequestRepository(
+      database,
+      salesRepository,
+      quotationRepository,
+    );
 
     final barcodeScannerService = RouteBarcodeScannerService(navKey);
     final fileExportService = FileExportService();
@@ -121,6 +128,7 @@ class AppDependencies {
       quotationRepository: quotationRepository,
       bookingRepository: bookingRepository,
       deliveryRepository: deliveryRepository,
+      employeeRequestRepository: employeeRequestRepository,
       syncService: syncService,
       printerService: printerService,
       barcodeScannerService: barcodeScannerService,
@@ -193,6 +201,11 @@ class AppDependencies {
     final salesRepository = LocalSalesRepository(db, ledgerRepository);
     final partyRepository = LocalPartyRepository(db, ledgerRepository);
     final reportsRepository = LocalReportsRepository(db, productRepository);
+    final employeeRequestRepository = LocalEmployeeRequestRepository(
+      db,
+      salesRepository,
+      quotationRepository,
+    );
 
     final barcodeScannerService = RouteBarcodeScannerService(rootNavigatorKey);
     final fileExportService = FileExportService();
@@ -224,6 +237,7 @@ class AppDependencies {
       quotationRepository: quotationRepository,
       bookingRepository: bookingRepository,
       deliveryRepository: deliveryRepository,
+      employeeRequestRepository: employeeRequestRepository,
       syncService: syncService,
       printerService: printerService,
       barcodeScannerService: barcodeScannerService,

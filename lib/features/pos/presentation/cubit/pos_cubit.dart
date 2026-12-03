@@ -1192,7 +1192,7 @@ class PosCubit extends Cubit<PosState> {
           ));
           return;
         }
-        await printThermalReceipt();
+        await printThermalReceipt(saleDetail: detail);
       }
     } catch (e) {
       emit(state.copyWith(receiptProcessing: false, error: 'Printing failed: $e'));
@@ -1286,10 +1286,10 @@ class PosCubit extends Cubit<PosState> {
     }
   }
 
-  Future<void> printThermalReceipt() async {
-    final detail = state.lastSaleDetail;
+  Future<void> printThermalReceipt({SaleDetailView? saleDetail}) async {
+    final detail = saleDetail ?? state.lastSaleDetail;
     if (detail == null) {
-      emit(state.copyWith(error: 'No invoice available for printing'));
+      emit(state.copyWith(receiptProcessing: false, error: 'No invoice available for printing'));
       return;
     }
 

@@ -275,10 +275,10 @@ class _DeliveriesViewState extends State<_DeliveriesView> {
                   controller: _searchCtrl,
                   decoration: InputDecoration(
                     hintText: 'Search delivery #, address, transporter, tracking #...',
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(TablerIcons.search, size: 20),
                     suffixIcon: _searchCtrl.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear),
+                            icon: const Icon(TablerIcons.x, size: 18),
                             onPressed: () {
                               _searchCtrl.clear();
                               context.read<DeliveryCubit>().search('');
@@ -302,12 +302,12 @@ class _DeliveriesViewState extends State<_DeliveriesView> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.local_shipping_outlined, size: 54, color: Colors.grey.shade400),
+                                Icon(TablerIcons.truckDelivery, size: 54, color: Colors.grey.shade400),
                                 const SizedBox(height: 12),
                                 const Text('No deliveries found', style: TextStyle(color: Colors.grey, fontSize: 16)),
                                 const SizedBox(height: 12),
                                 FilledButton.icon(
-                                  icon: const Icon(Icons.add),
+                                  icon: const Icon(TablerIcons.plus),
                                   label: const Text('Create Dispatch Order'),
                                   onPressed: () => _openDeliveryEditor(context),
                                 ),

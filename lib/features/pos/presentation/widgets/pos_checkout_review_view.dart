@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
+import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/thermal_printer_service.dart';
+import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../cubit/pos_cubit.dart';
@@ -80,9 +83,28 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
           body: LayoutBuilder(
             builder: (context, constraints) {
               final isWide = constraints.maxWidth >= 900;
+              final isAdmin = _isAdmin(context);
 
               return Column(
                 children: [
+                  if (!isAdmin)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
+                      color: AppColors.infoContainer,
+                      child: const Row(
+                        children: [
+                          Icon(DarviIcons.info, size: 18, color: AppColors.info),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Employee Billing Mode: Tap "Bill These Items" to send this bill to Admin for approval. Print & QR unlock in My Requests once accepted.',
+                              style: TextStyle(fontSize: 12, color: AppColors.infoText, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(AppSpacing.md),
@@ -108,8 +130,10 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                                   child: Column(
                                     children: [
                                       _buildPaymentCard(context, cubit, state),
-                                      const SizedBox(height: AppSpacing.md),
-                                      _buildPrintOptionsCard(context, cubit, state),
+                                      if (isAdmin) ...[
+                                        const SizedBox(height: AppSpacing.md),
+                                        _buildPrintOptionsCard(context, cubit, state),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -122,8 +146,10 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                                 _buildFinancialBreakdownCard(state),
                                 const SizedBox(height: AppSpacing.md),
                                 _buildPaymentCard(context, cubit, state),
-                                const SizedBox(height: AppSpacing.md),
-                                _buildPrintOptionsCard(context, cubit, state),
+                                if (isAdmin) ...[
+                                  const SizedBox(height: AppSpacing.md),
+                                  _buildPrintOptionsCard(context, cubit, state),
+                                ],
                               ],
                             ),
                     ),
@@ -154,9 +180,13 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
               children: [
                 const Icon(TablerIcons.list, color: Color(0xFF135D44), size: 20),
                 const SizedBox(width: 8),
-                Text(
-                  'Order Summary (${state.cart.length} distinct items, ${state.totalQuantityCount} total units)',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                Expanded(
+                  child: Text(
+                    'Order Summary (${state.cart.length} distinct items, ${state.totalQuantityCount} total units)',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
                 ),
               ],
             ),
@@ -411,6 +441,7 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
               if (state.accounts.isNotEmpty) ...[
                 DropdownButtonFormField<int?>(
                   value: state.selectedPaymentAccountId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Receiving Bank / Drawer Account',
                     border: OutlineInputBorder(),
@@ -418,7 +449,7 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                   items: state.accounts.map((acc) {
                     return DropdownMenuItem<int?>(
                       value: acc.id,
-                      child: Text('${acc.name} (${acc.type.toUpperCase()})'),
+                      child: Text('${acc.name} (${acc.type.toUpperCase()})', overflow: TextOverflow.ellipsis),
                     );
                   }).toList(),
                   onChanged: (id) => cubit.setPaymentAccountId(id),
@@ -501,13 +532,14 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                   Expanded(
                     child: DropdownButtonFormField<PaymentMethod>(
                       value: _splitMethod,
+                      isExpanded: true,
                       isDense: true,
                       decoration: const InputDecoration(labelText: 'Method', border: OutlineInputBorder()),
                       items: const [
-                        DropdownMenuItem(value: PaymentMethod.cash, child: Text('Cash')),
-                        DropdownMenuItem(value: PaymentMethod.upi, child: Text('UPI')),
-                        DropdownMenuItem(value: PaymentMethod.bankTransfer, child: Text('Bank')),
-                        DropdownMenuItem(value: PaymentMethod.card, child: Text('Card')),
+                        DropdownMenuItem(value: PaymentMethod.cash, child: Text('Cash', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: PaymentMethod.upi, child: Text('UPI', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: PaymentMethod.bankTransfer, child: Text('Bank', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: PaymentMethod.card, child: Text('Card', overflow: TextOverflow.ellipsis)),
                       ],
                       onChanged: (val) {
                         if (val != null) setState(() => _splitMethod = val);
@@ -663,11 +695,15 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
               children: [
                 const Icon(TablerIcons.printer, color: Color(0xFF135D44), size: 20),
                 const SizedBox(width: 8),
-                const Text(
-                  'Print & Receipt Options',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                const Expanded(
+                  child: Text(
+                    'Print & Receipt Options',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -765,6 +801,79 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
 
             const SizedBox(height: AppSpacing.md),
 
+            // Transport Mode Selector
+            const Text(
+              'Print Transport:',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('System Spooler'),
+                  selected: state.printTransportMode == PrintTransportMode.systemSpooler,
+                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.systemSpooler),
+                ),
+                ChoiceChip(
+                  label: const Text('Bluetooth 58mm'),
+                  selected: state.printTransportMode == PrintTransportMode.bluetoothDirect,
+                  onSelected: (_) {
+                    cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
+                    cubit.refreshPrinters();
+                  },
+                ),
+                ChoiceChip(
+                  label: const Text('Cleanter App'),
+                  selected: state.printTransportMode == PrintTransportMode.clenterClient,
+                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.clenterClient),
+                ),
+              ],
+            ),
+
+            if (state.printTransportMode == PrintTransportMode.bluetoothDirect) ...[
+              const SizedBox(height: AppSpacing.sm),
+              DarviPrinterStatusCard(
+                printerName: state.connectedPrinterName ?? 'SSEZNIK2POS / BT Thermal',
+                isConnected: state.isPrinterConnected,
+                onTestPrint: state.isPrinterConnected ? () => cubit.printDiagnosticTicket() : null,
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(DarviIcons.refresh, size: 15),
+                      label: const Text('Scan Paired Printers', style: TextStyle(fontSize: 12)),
+                      onPressed: () => cubit.refreshPrinters(),
+                    ),
+                  ),
+                ],
+              ),
+              if (state.pairedPrinters.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: state.pairedPrinters.map((dev) {
+                    final isCurrent = state.connectedPrinterAddress == dev.address && state.isPrinterConnected;
+                    return ActionChip(
+                      avatar: Icon(
+                        isCurrent ? DarviIcons.checkCircle : DarviIcons.printer,
+                        size: 16,
+                        color: isCurrent ? AppColors.success : AppColors.primary,
+                      ),
+                      label: Text('${dev.name} (${dev.address})', style: const TextStyle(fontSize: 11.5)),
+                      onPressed: () => cubit.connectPrinter(dev),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ],
+
+            const SizedBox(height: AppSpacing.md),
+
             // Receipt Paper Format
             const Text(
               'Receipt Paper Format:',
@@ -828,7 +937,16 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
     );
   }
 
+  bool _isAdmin(BuildContext context) {
+    try {
+      return context.watch<AppCubit>().isAdmin;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Widget _buildBottomCheckoutDock(BuildContext context, PosCubit cubit, PosState state) {
+    final isAdmin = _isAdmin(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
       decoration: BoxDecoration(
@@ -878,20 +996,22 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF135D44),
-                    side: const BorderSide(color: Color(0xFF135D44)),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
+                if (isAdmin) ...[
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF135D44),
+                      side: const BorderSide(color: Color(0xFF135D44)),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
+                    ),
+                    icon: const Icon(TablerIcons.printer, size: 16),
+                    label: const Text('Print', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    onPressed: state.receiptProcessing || state.cart.isEmpty
+                        ? null
+                        : () => cubit.printReceiptSmooth(),
                   ),
-                  icon: const Icon(TablerIcons.printer, size: 16),
-                  label: const Text('Print', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  onPressed: state.receiptProcessing || state.cart.isEmpty
-                      ? null
-                      : () => cubit.printReceiptSmooth(),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ],
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF135D44),
@@ -907,13 +1027,58 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                         )
                       : const Icon(TablerIcons.circleCheck, size: 16),
                   label: Text(
-                    state.isCheckingOut ? 'Processing...' : 'Complete Sale',
+                    state.isCheckingOut
+                        ? 'Processing...'
+                        : (isAdmin ? 'Complete Sale' : 'Bill These Items'),
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                   onPressed: state.isCheckingOut || state.cart.isEmpty
                       ? null
                       : () async {
-                          await cubit.checkout();
+                          if (isAdmin) {
+                            await cubit.checkout();
+                          } else {
+                            final deps = AppScope.of(context);
+                            final customer = state.selectedCustomer;
+                            final input = SaleCheckoutInput(
+                              items: state.cart,
+                              customerId: state.selectedCustomerId,
+                              cashierName: state.cashierName,
+                              orderDiscount: state.orderDiscount,
+                              taxEnabled: state.taxEnabled,
+                              taxRate: state.taxRate,
+                              paymentMethod: state.paymentMethod,
+                              paymentAccountId: state.selectedPaymentAccountId,
+                              paymentReference: state.paymentReference.trim().isEmpty ? null : state.paymentReference.trim(),
+                              splitPayments: state.splitPayments.isNotEmpty ? state.splitPayments : null,
+                              paid: state.paymentMethod == PaymentMethod.credit
+                                  ? 0
+                                  : (state.paid > 0 ? state.paid : state.total),
+                              notes: state.notes.trim().isEmpty ? null : state.notes.trim(),
+                            );
+                            await deps.employeeRequestRepository.submitBillRequest(
+                              employeeName: state.cashierName,
+                              customerId: state.selectedCustomerId,
+                              customerName: customer?.name ?? 'Walk-in Customer',
+                              customerPhone: customer?.phone,
+                              checkoutInput: input,
+                              cartItems: state.cart,
+                              subtotal: state.subtotal,
+                              discountTotal: state.orderDiscount,
+                              taxTotal: state.tax,
+                              totalAmount: state.total,
+                            );
+                            cubit.newSale();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Bill request sent to Admin for approval!'),
+                                  backgroundColor: AppColors.success,
+                                ),
+                              );
+                              context.go('/employee-requests');
+                            }
+                          }
                         },
                 ),
               ],

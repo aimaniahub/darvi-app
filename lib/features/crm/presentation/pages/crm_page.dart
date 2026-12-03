@@ -341,7 +341,7 @@ class _CrmViewState extends State<_CrmView> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 20),
+                      const Icon(TablerIcons.alertTriangle, color: Colors.red, size: 20),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -435,6 +435,7 @@ class _CrmViewState extends State<_CrmView> {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         value: state.sourceFilter,
+                        isExpanded: true,
                         isDense: true,
                         decoration: InputDecoration(
                           labelText: 'Source Filter',
@@ -442,14 +443,14 @@ class _CrmViewState extends State<_CrmView> {
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                         items: const [
-                          DropdownMenuItem(value: 'All', child: Text('All Sources')),
-                          DropdownMenuItem(value: 'Walk-in', child: Text('Walk-in')),
-                          DropdownMenuItem(value: 'Phone Enquiry', child: Text('Phone Enquiry')),
-                          DropdownMenuItem(value: 'Referral', child: Text('Referral')),
-                          DropdownMenuItem(value: 'Digital Ads', child: Text('Digital Ads')),
-                          DropdownMenuItem(value: 'Agri Expo', child: Text('Agri Expo')),
-                          DropdownMenuItem(value: 'Website', child: Text('Website')),
-                          DropdownMenuItem(value: 'Other', child: Text('Other')),
+                          DropdownMenuItem(value: 'All', child: Text('All Sources', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'Walk-in', child: Text('Walk-in', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'Phone Enquiry', child: Text('Phone Enquiry', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'Referral', child: Text('Referral', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'Digital Ads', child: Text('Digital Ads', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'Agri Expo', child: Text('Agri Expo', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'Website', child: Text('Website', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'Other', child: Text('Other', overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: (val) {
                           if (val != null) context.read<CrmCubit>().filterSource(val);
@@ -460,6 +461,7 @@ class _CrmViewState extends State<_CrmView> {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         value: state.priorityFilter,
+                        isExpanded: true,
                         isDense: true,
                         decoration: InputDecoration(
                           labelText: 'Priority Filter',
@@ -467,11 +469,11 @@ class _CrmViewState extends State<_CrmView> {
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                         items: const [
-                          DropdownMenuItem(value: 'All', child: Text('All Priorities')),
-                          DropdownMenuItem(value: 'low', child: Text('Low')),
-                          DropdownMenuItem(value: 'medium', child: Text('Medium')),
-                          DropdownMenuItem(value: 'high', child: Text('High')),
-                          DropdownMenuItem(value: 'urgent', child: Text('Urgent')),
+                          DropdownMenuItem(value: 'All', child: Text('All Priorities', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'low', child: Text('Low', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'medium', child: Text('Medium', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'high', child: Text('High', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'urgent', child: Text('Urgent', overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: (val) {
                           if (val != null) context.read<CrmCubit>().filterPriority(val);
@@ -480,7 +482,7 @@ class _CrmViewState extends State<_CrmView> {
                     ),
                     const SizedBox(width: 8),
                     IconButton.outlined(
-                      icon: const Icon(Icons.alarm),
+                      icon: const Icon(TablerIcons.alarm),
                       tooltip: 'Follow-ups (${state.followUps.length})',
                       onPressed: () => _showFollowUpsDialog(context),
                     ),
@@ -495,10 +497,10 @@ class _CrmViewState extends State<_CrmView> {
                   controller: _searchCtrl,
                   decoration: InputDecoration(
                     hintText: 'Search lead name, phone, email, requirements...',
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(TablerIcons.search, size: 20),
                     suffixIcon: _searchCtrl.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear),
+                            icon: const Icon(TablerIcons.x, size: 18),
                             onPressed: () {
                               _searchCtrl.clear();
                               context.read<CrmCubit>().search('');
@@ -522,12 +524,12 @@ class _CrmViewState extends State<_CrmView> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.groups_outlined, size: 54, color: Colors.grey.shade400),
+                                Icon(TablerIcons.users, size: 54, color: Colors.grey.shade400),
                                 const SizedBox(height: 12),
                                 const Text('No leads found matching current stage', style: TextStyle(color: Colors.grey, fontSize: 16)),
                                 const SizedBox(height: 12),
                                 FilledButton.icon(
-                                  icon: const Icon(Icons.person_add),
+                                  icon: const Icon(TablerIcons.userPlus),
                                   label: const Text('Register New Lead'),
                                   onPressed: () => _openLeadEditor(context),
                                 ),
