@@ -12,7 +12,6 @@ import '../../../../domain/entities/app_entities.dart';
 import '../cubit/pos_cubit.dart';
 import 'cart_item_tile.dart';
 import 'pos_batch_selector_dialog.dart';
-import 'pos_customer_card.dart';
 import 'pos_header.dart';
 import 'product_tile.dart';
 
@@ -62,8 +61,6 @@ class PosWorkspaceView extends StatelessWidget {
                         padding: const EdgeInsets.all(AppSpacing.md),
                         child: Column(
                           children: [
-                            const PosCustomerCard(),
-                            const SizedBox(height: AppSpacing.sm),
                             Expanded(child: _buildCartList(context, cubit, state)),
                             const SizedBox(height: AppSpacing.sm),
                             _buildCartBillingSummary(context, cubit, state),

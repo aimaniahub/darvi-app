@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/thermal_printer_service.dart';
+import '../../../../core/services/whatsapp_share_service.dart';
+import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../../domain/entities/app_entities.dart';
+import '../../../pos/presentation/widgets/pos_thermal_receipt_preview.dart';
 import '../cubit/invoice_detail_cubit.dart';
 
 class InvoiceDetailPage extends StatelessWidget {
@@ -28,8 +34,70 @@ class InvoiceDetailPage extends StatelessWidget {
 class _InvoiceDetailView extends StatelessWidget {
   const _InvoiceDetailView();
 
+  Future<void> _showReceiptPreviewDialog(BuildContext context, SaleDetailView detail) async {
+    final deps = AppScope.of(context);
+    final profile = await deps.settingsRepository.getBusinessProfile();
+    if (!context.mounted) return;
+    final cashier = context.read<AppCubit>().state.session?.displayName ?? 'Nursery Employee';
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Saved Receipt • ${detail.sale.invoiceNo}'),
+        content: SingleChildScrollView(
+          child: PosThermalReceiptPreview(
+            saleDetail: detail,
+            cashierName: cashier,
+            logoPath: profile.logoPath,
+            storeName: profile.businessName,
+            address: profile.address,
+            gstin: profile.gstin,
+            phone: profile.phone,
+            footerText: profile.invoiceFooter,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          FilledButton.icon(
+            icon: const Icon(DarviIcons.share, size: 16),
+            label: const Text('Share / Print PDF'),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await _shareReceiptPdf(context, detail);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _shareReceiptPdf(BuildContext context, SaleDetailView detail) async {
+    try {
+      final deps = AppScope.of(context);
+      final settings = context.read<AppCubit>().state.settings;
+      final profile = await deps.settingsRepository.getBusinessProfile();
+      final bytes = await deps.receiptPdfService.generateReceiptBytes(
+        sale: detail.sale,
+        items: detail.items,
+        storeName: profile.businessName,
+        header: '${profile.address}\nGSTIN: ${profile.gstin} | Ph: ${profile.phone}',
+        footer: '${profile.businessSlogan}\n${profile.invoiceFooter}',
+        currency: settings.currency,
+        logoPath: profile.logoPath,
+        paperWidth: ReceiptPaperWidth.mm58,
+      );
+      await Printing.sharePdf(bytes: bytes, filename: '${detail.sale.invoiceNo}.pdf');
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not generate receipt PDF: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isAdmin = context.watch<AppCubit>().isAdmin;
     return BlocBuilder<InvoiceDetailCubit, InvoiceDetailState>(
       builder: (context, state) {
         if (state.loading && state.detail == null) {
@@ -75,13 +143,14 @@ class _InvoiceDetailView extends StatelessWidget {
             onBackPressed: () => context.pop(),
             actions: [
               IconButton(
+                icon: const Icon(DarviIcons.billing, color: AppColors.primary),
+                tooltip: 'View Receipt',
+                onPressed: () => _showReceiptPreviewDialog(context, detail),
+              ),
+              IconButton(
                 icon: const Icon(DarviIcons.printer, color: AppColors.textPrimary),
-                tooltip: 'Print Receipt',
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Sent to thermal print spooler')),
-                  );
-                },
+                tooltip: 'Print / Share Receipt PDF',
+                onPressed: () => _shareReceiptPdf(context, detail),
               ),
             ],
           ),
@@ -137,8 +206,8 @@ class _InvoiceDetailView extends StatelessWidget {
                     const SizedBox(height: AppSpacing.sm),
                     ...detail.items.map(
                       (item) {
-                        final canReturnThis =
-                            sale.status == SaleStatus.completed || sale.status == SaleStatus.partiallyReturned;
+                        final canReturnThis = isAdmin &&
+                            (sale.status == SaleStatus.completed || sale.status == SaleStatus.partiallyReturned);
                         final returnQty = state.returnQtyByItemId[item.id] ?? 0;
                         final maxQty = item.qty.abs();
 
@@ -232,7 +301,41 @@ class _InvoiceDetailView extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
 
-              if (sale.status == SaleStatus.completed || sale.status == SaleStatus.partiallyReturned)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(DarviIcons.billing, size: 18),
+                      label: const Text('View Receipt'),
+                      onPressed: () => _showReceiptPreviewDialog(context, detail),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(DarviIcons.printer, size: 18),
+                      label: const Text('Print / PDF'),
+                      onPressed: () => _shareReceiptPdf(context, detail),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
+                  icon: const Icon(DarviIcons.share, size: 18),
+                  label: const Text('Share Receipt to Customer (WhatsApp A4)'),
+                  onPressed: () => WhatsAppShareService.showShareCustomerReceiptDialog(
+                    context,
+                    saleDetail: detail,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              if (isAdmin && (sale.status == SaleStatus.completed || sale.status == SaleStatus.partiallyReturned))
                 DarviPrimaryButton(
                   label: state.returning ? 'Processing return...' : 'Return selected items',
                   icon: DarviIcons.refresh,

@@ -60,7 +60,7 @@ void main() {
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Billing'), findsOneWidget);
       expect(find.text('Stock'), findsOneWidget);
-      expect(find.text('CRM'), findsOneWidget);
+      expect(find.text('Billed'), findsOneWidget);
       expect(find.text('Menu'), findsOneWidget);
 
       // Open drawer via Menu action
@@ -71,6 +71,7 @@ void main() {
       expect(find.text('OPERATIONS'), findsOneWidget);
       expect(find.text('Dashboard'), findsOneWidget);
       expect(find.text('POS Billing'), findsOneWidget);
+      expect(find.text('Billed Invoices & Analytics'), findsOneWidget);
       expect(find.text('Deliveries & Logistics'), findsOneWidget);
       expect(find.text('Quotations'), findsOneWidget);
 
@@ -78,11 +79,6 @@ void main() {
       expect(find.text('Products Catalog'), findsOneWidget);
       expect(find.text('Stock & Inventory Central'), findsOneWidget);
       expect(find.text('Purchases & Inward Stock'), findsOneWidget);
-
-      expect(find.text('VIKSHHA FARMLANDS'), findsOneWidget);
-      expect(find.text('Farmland CRM & Leads'), findsOneWidget);
-      expect(find.text('Projects & Plots'), findsOneWidget);
-      expect(find.text('Plot Bookings & Deeds'), findsOneWidget);
 
       expect(find.text('FINANCIALS & HR'), findsOneWidget);
       expect(find.text('Accounts & Ledger'), findsOneWidget);

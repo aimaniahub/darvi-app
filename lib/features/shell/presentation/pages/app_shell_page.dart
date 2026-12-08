@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/models/app_models.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/theme/darvi_icons.dart';
 import '../../../../data/local/seed/seed_data.dart';
@@ -45,121 +46,100 @@ class AppShellPage extends StatelessWidget {
     openDrawer(context);
   }
 
-  static const _adminMobileTabs = [
-    '/home',
-    '/pos',
-    '/products',
-    '/crm',
-  ];
-
-  static const _employeeMobileTabs = [
-    '/home',
-    '/pos',
-    '/employee-requests',
-    '/attendance',
-  ];
-
-  int _currentMobileIndex(bool isAdmin) {
-    if (currentPath.startsWith('/home')) return 0;
-    if (currentPath.startsWith('/pos')) return 1;
-    if (isAdmin) {
-      if (currentPath.startsWith('/products') ||
-          currentPath.startsWith('/inventory') ||
-          currentPath.startsWith('/purchases')) {
-        return 2;
-      }
-      if (currentPath.startsWith('/crm') ||
-          currentPath.startsWith('/plots') ||
-          currentPath.startsWith('/bookings') ||
-          currentPath.startsWith('/quotations')) {
-        return 3;
-      }
-    } else {
-      if (currentPath.startsWith('/employee-requests')) return 2;
-      if (currentPath.startsWith('/attendance')) return 3;
+  List<String> _mobileTabsForRole(UserRole role) {
+    if (role == UserRole.admin || role == UserRole.manager) {
+      return const ['/home', '/pos', '/products', '/billed-invoices'];
     }
-    return 4; // 'Menu' if outside the 4 main tabs
+    if (role == UserRole.fieldOfficer) {
+      return const ['/home', '/crm', '/deliveries', '/attendance'];
+    }
+    if (role == UserRole.agronomist) {
+      return const ['/home', '/products', '/plots', '/attendance'];
+    }
+    return const ['/home', '/pos', '/employee-payouts', '/attendance'];
   }
 
-  bool _resolveIsAdmin(BuildContext context) {
+  int _currentMobileIndex(UserRole role, List<String> tabs) {
+    for (var i = 0; i < tabs.length; i++) {
+      final t = tabs[i];
+      if (currentPath == t || currentPath.startsWith('$t/')) return i;
+    }
+    if ((role == UserRole.admin || role == UserRole.manager) &&
+        (currentPath.startsWith('/inventory') || currentPath.startsWith('/purchases'))) {
+      return 2;
+    }
+    return 4; // 'Menu'
+  }
+
+  UserRole _resolveRole(BuildContext context) {
     try {
-      return context.watch<AppCubit>().isAdmin;
+      return context.watch<AppCubit>().currentRole;
     } catch (_) {
-      return true;
+      return UserRole.admin;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isMobile = MediaQuery.of(context).size.width < 720;
-    final isAdmin = _resolveIsAdmin(context);
-    final selectedIdx = _currentMobileIndex(isAdmin);
-    final tabs = isAdmin ? _adminMobileTabs : _employeeMobileTabs;
+    final role = _resolveRole(context);
+    final tabs = _mobileTabsForRole(role);
+    final selectedIdx = _currentMobileIndex(role, tabs);
+
+    List<NavigationDestination> destinationsForRole() {
+      if (role == UserRole.admin || role == UserRole.manager) {
+        return const [
+          NavigationDestination(icon: Icon(DarviIcons.dashboard), selectedIcon: Icon(DarviIcons.dashboard), label: 'Home'),
+          NavigationDestination(icon: Icon(DarviIcons.posBilling), selectedIcon: Icon(DarviIcons.posBilling), label: 'Billing'),
+          NavigationDestination(icon: Icon(DarviIcons.products), selectedIcon: Icon(DarviIcons.products), label: 'Stock'),
+          NavigationDestination(icon: Icon(DarviIcons.checkCircle), selectedIcon: Icon(DarviIcons.reports), label: 'Billed'),
+          NavigationDestination(icon: Icon(DarviIcons.menu), selectedIcon: Icon(DarviIcons.menu), label: 'Menu'),
+        ];
+      }
+      if (role == UserRole.fieldOfficer) {
+        return const [
+          NavigationDestination(icon: Icon(DarviIcons.dashboard), selectedIcon: Icon(DarviIcons.dashboard), label: 'Home'),
+          NavigationDestination(icon: Icon(DarviIcons.crm), selectedIcon: Icon(DarviIcons.crm), label: 'CRM'),
+          NavigationDestination(icon: Icon(DarviIcons.deliveries), selectedIcon: Icon(DarviIcons.deliveries), label: 'Deliveries'),
+          NavigationDestination(icon: Icon(DarviIcons.calendar), selectedIcon: Icon(DarviIcons.calendar), label: 'Attendance'),
+          NavigationDestination(icon: Icon(DarviIcons.menu), selectedIcon: Icon(DarviIcons.menu), label: 'Menu'),
+        ];
+      }
+      if (role == UserRole.agronomist) {
+        return const [
+          NavigationDestination(icon: Icon(DarviIcons.dashboard), selectedIcon: Icon(DarviIcons.dashboard), label: 'Home'),
+          NavigationDestination(icon: Icon(DarviIcons.leaf), selectedIcon: Icon(DarviIcons.leaf), label: 'Plants'),
+          NavigationDestination(icon: Icon(DarviIcons.plots), selectedIcon: Icon(DarviIcons.plots), label: 'Plots'),
+          NavigationDestination(icon: Icon(DarviIcons.calendar), selectedIcon: Icon(DarviIcons.calendar), label: 'Attendance'),
+          NavigationDestination(icon: Icon(DarviIcons.menu), selectedIcon: Icon(DarviIcons.menu), label: 'Menu'),
+        ];
+      }
+      return const [
+        NavigationDestination(icon: Icon(DarviIcons.dashboard), selectedIcon: Icon(DarviIcons.dashboard), label: 'Home'),
+        NavigationDestination(icon: Icon(DarviIcons.posBilling), selectedIcon: Icon(DarviIcons.posBilling), label: 'Billing'),
+        NavigationDestination(icon: Icon(DarviIcons.accounts), selectedIcon: Icon(DarviIcons.accounts), label: 'Payouts'),
+        NavigationDestination(icon: Icon(DarviIcons.calendar), selectedIcon: Icon(DarviIcons.calendar), label: 'Attendance'),
+        NavigationDestination(icon: Icon(DarviIcons.menu), selectedIcon: Icon(DarviIcons.menu), label: 'Menu'),
+      ];
+    }
 
     return Scaffold(
       key: AppShellPage.scaffoldKey,
-      endDrawer: _buildAppDrawer(context, isAdmin),
-      body: child,
+      endDrawer: _buildAppDrawer(context, role),
+      body: ColoredBox(
+        color: AppColors.surface,
+        child: SafeArea(
+          top: true,
+          bottom: false,
+          child: child,
+        ),
+      ),
       bottomNavigationBar: isMobile
           ? SafeArea(
               top: false,
               child: NavigationBar(
                 selectedIndex: selectedIdx,
-                destinations: isAdmin
-                    ? const [
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.dashboard),
-                          selectedIcon: Icon(DarviIcons.dashboard),
-                          label: 'Home',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.posBilling),
-                          selectedIcon: Icon(DarviIcons.posBilling),
-                          label: 'Billing',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.products),
-                          selectedIcon: Icon(DarviIcons.products),
-                          label: 'Stock',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.crm),
-                          selectedIcon: Icon(DarviIcons.crm),
-                          label: 'CRM',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.menu),
-                          selectedIcon: Icon(DarviIcons.menu),
-                          label: 'Menu',
-                        ),
-                      ]
-                    : const [
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.dashboard),
-                          selectedIcon: Icon(DarviIcons.dashboard),
-                          label: 'Home',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.posBilling),
-                          selectedIcon: Icon(DarviIcons.posBilling),
-                          label: 'Billing',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.checkCircle),
-                          selectedIcon: Icon(DarviIcons.checkCircle),
-                          label: 'Requests',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.calendar),
-                          selectedIcon: Icon(DarviIcons.calendar),
-                          label: 'Attendance',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(DarviIcons.menu),
-                          selectedIcon: Icon(DarviIcons.menu),
-                          label: 'Menu',
-                        ),
-                      ],
+                destinations: destinationsForRole(),
                 onDestinationSelected: (index) {
                   if (index == 4) {
                     openDrawer(context);
@@ -174,12 +154,15 @@ class AppShellPage extends StatelessWidget {
     );
   }
 
-  Widget _buildAppDrawer(BuildContext context, bool isAdmin) {
+  Widget _buildAppDrawer(BuildContext context, UserRole role) {
+    final session = context.watch<AppCubit>().state.session;
+    bool can(PermissionModule m) => PermissionMatrix.can(role, m, PermissionAction.view);
+
     return Drawer(
       child: SafeArea(
         child: Column(
           children: [
-            // Drawer Header with Darvi Branding
+            // Drawer Header with Darvi Branding & Active Role
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               decoration: BoxDecoration(
@@ -209,13 +192,13 @@ class AppShellPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          DarviCorporateInfo.businessName,
+                          session?.displayName ?? DarviCorporateInfo.businessName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.primaryDark),
                         ),
                         Text(
-                          'GSTIN: ${DarviCorporateInfo.gstin}',
+                          'Role: ${role.displayName} • ${DarviCorporateInfo.businessName}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
@@ -232,60 +215,63 @@ class AppShellPage extends StatelessWidget {
               ),
             ),
 
-            // Navigation Items organized into clear module categories
+            // Navigation Items dynamically filtered by PermissionMatrix
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                children: isAdmin
-                    ? [
-                        // Operations
-                        const _SectionHeader(title: 'OPERATIONS'),
-                        _DrawerItem(icon: DarviIcons.dashboard, label: 'Dashboard', path: '/home', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.posBilling, label: 'POS Billing', path: '/pos', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.checkCircle, label: 'Employee Requests', path: '/admin-requests', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.deliveries, label: 'Deliveries & Logistics', path: '/deliveries', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.quotations, label: 'Quotations', path: '/quotations', current: currentPath),
+                children: [
+                  const _SectionHeader(title: 'OPERATIONS'),
+                  if (can(PermissionModule.dashboard))
+                    _DrawerItem(icon: DarviIcons.dashboard, label: 'Dashboard', path: '/home', current: currentPath),
+                  if (can(PermissionModule.pos))
+                    _DrawerItem(icon: DarviIcons.posBilling, label: 'POS Billing', path: '/pos', current: currentPath),
+                  if (!can(PermissionModule.employees) && can(PermissionModule.pos))
+                    _DrawerItem(icon: DarviIcons.billing, label: 'Sales & Receipt History', path: '/billed-invoices', current: currentPath),
+                  if (!can(PermissionModule.employees) && can(PermissionModule.attendance))
+                    _DrawerItem(icon: DarviIcons.calendar, label: 'My Attendance & Leave', path: '/attendance', current: currentPath),
+                  if (!can(PermissionModule.employees) && can(PermissionModule.payroll))
+                    _DrawerItem(icon: DarviIcons.accounts, label: 'My Payouts & Incentives', path: '/employee-payouts', current: currentPath),
+                  if (can(PermissionModule.quotations))
+                    _DrawerItem(icon: DarviIcons.quotations, label: 'Quotations', path: '/quotations', current: currentPath),
+                  if (can(PermissionModule.deliveries))
+                    _DrawerItem(icon: DarviIcons.deliveries, label: 'Deliveries & Logistics', path: '/deliveries', current: currentPath),
+                  if (PermissionMatrix.can(role, PermissionModule.reports, PermissionAction.export))
+                    _DrawerItem(icon: DarviIcons.reports, label: 'Billed Invoices & Analytics', path: '/billed-invoices', current: currentPath),
+                  if (can(PermissionModule.plots)) ...[
+                    _DrawerItem(icon: DarviIcons.plots, label: 'Plots & Plantations', path: '/plots', current: currentPath),
+                    _DrawerItem(icon: DarviIcons.bookings, label: 'Plot Bookings', path: '/bookings', current: currentPath),
+                  ],
+                  if (can(PermissionModule.crm))
+                    _DrawerItem(icon: DarviIcons.crm, label: 'CRM & Site Visits', path: '/crm', current: currentPath),
 
-                        const Divider(height: 16),
-                        // Catalog & Inventory
-                        const _SectionHeader(title: 'CATALOG & INVENTORY'),
-                        _DrawerItem(icon: DarviIcons.products, label: 'Products Catalog', path: '/products', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.inventory, label: 'Stock & Inventory Central', path: '/inventory', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.purchases, label: 'Purchases & Inward Stock', path: '/purchases', current: currentPath),
+                  if (can(PermissionModule.products) || can(PermissionModule.inventory) || can(PermissionModule.purchases)) ...[
+                    const Divider(height: 16),
+                    const _SectionHeader(title: 'PLANT CATALOG & INVENTORY'),
+                    if (can(PermissionModule.products))
+                      _DrawerItem(icon: DarviIcons.leaf, label: 'Plant & Nursery Catalog', path: '/products', current: currentPath),
+                    if (can(PermissionModule.inventory))
+                      _DrawerItem(icon: DarviIcons.inventory, label: 'Stock & Inventory Central', path: '/inventory', current: currentPath),
+                    if (can(PermissionModule.purchases))
+                      _DrawerItem(icon: DarviIcons.purchases, label: 'Purchases & Inward Stock', path: '/purchases', current: currentPath),
+                  ],
 
-                        const Divider(height: 16),
-                        // Vikshha Farmlands
-                        const _SectionHeader(title: 'VIKSHHA FARMLANDS'),
-                        _DrawerItem(icon: DarviIcons.crm, label: 'Farmland CRM & Leads', path: '/crm', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.plots, label: 'Projects & Plots', path: '/plots', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.bookings, label: 'Plot Bookings & Deeds', path: '/bookings', current: currentPath),
+                  const Divider(height: 16),
+                  const _SectionHeader(title: 'PARTIES, HR & FINANCIALS'),
+                  if (can(PermissionModule.financials))
+                    _DrawerItem(icon: DarviIcons.accounts, label: 'Accounts & Ledger', path: '/financials', current: currentPath),
+                  if (can(PermissionModule.parties))
+                    _DrawerItem(icon: DarviIcons.parties, label: 'Customers & Suppliers', path: '/parties', current: currentPath),
+                  if (can(PermissionModule.employees))
+                    _DrawerItem(icon: DarviIcons.employees, label: 'Employees, Attendance & Payroll', path: '/employees', current: currentPath),
+                  if (PermissionMatrix.can(role, PermissionModule.reports, PermissionAction.export))
+                    _DrawerItem(icon: DarviIcons.reports, label: 'Reports & Business Analytics', path: '/reports', current: currentPath),
 
-                        const Divider(height: 16),
-                        // Financials & HR
-                        const _SectionHeader(title: 'FINANCIALS & HR'),
-                        _DrawerItem(icon: DarviIcons.accounts, label: 'Accounts & Ledger', path: '/financials', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.parties, label: 'Customers & Suppliers', path: '/parties', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.employees, label: 'Employees, Attendance & Payroll', path: '/employees', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.reports, label: 'Reports & Business Analytics', path: '/reports', current: currentPath),
-
-                        const Divider(height: 16),
-                        // System
-                        const _SectionHeader(title: 'SYSTEM'),
-                        _DrawerItem(icon: DarviIcons.settings, label: 'System Settings', path: '/settings', current: currentPath),
-                      ]
-                    : [
-                        // Employee-focused Navigation
-                        const _SectionHeader(title: 'EMPLOYEE WORKSPACE'),
-                        _DrawerItem(icon: DarviIcons.dashboard, label: 'Dashboard', path: '/home', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.posBilling, label: 'POS Billing', path: '/pos', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.quotations, label: 'Quotations', path: '/quotations', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.checkCircle, label: 'My Requests & Billed Customers', path: '/employee-requests', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.calendar, label: 'My Attendance & Leave', path: '/attendance', current: currentPath),
-                        _DrawerItem(icon: DarviIcons.accounts, label: 'My Payouts & Incentives', path: '/employee-payouts', current: currentPath),
-                        const Divider(height: 16),
-                        const _SectionHeader(title: 'CUSTOMERS'),
-                        _DrawerItem(icon: DarviIcons.parties, label: 'Customers', path: '/parties', current: currentPath),
-                      ],
+                  if (can(PermissionModule.settings)) ...[
+                    const Divider(height: 16),
+                    const _SectionHeader(title: 'SYSTEM'),
+                    _DrawerItem(icon: DarviIcons.settings, label: 'System Settings', path: '/settings', current: currentPath),
+                  ],
+                ],
               ),
             ),
 

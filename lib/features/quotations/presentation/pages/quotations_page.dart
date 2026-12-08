@@ -114,28 +114,11 @@ class _QuotationsViewState extends State<_QuotationsView> {
         items: (result['items'] as List).cast<Map<String, dynamic>>(),
       );
       if (mounted) {
-        final isAdmin = context.read<AppCubit>().isAdmin;
-        if (!isAdmin) {
-          await AppScope.of(context).employeeRequestRepository.submitQuotationRequest(
-                employeeName: 'Employee',
-                quotationId: qId,
-                quotationNumber: result['quotationNumber'] as String,
-                customerName: result['customerName'] as String,
-                customerPhone: result['customerPhone'] as String?,
-                totalAmount: result['totalAmount'] as double,
-                items: (result['items'] as List).cast<Map<String, dynamic>>(),
-                notes: result['notes'] as String?,
-              );
-        }
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(isAdmin
-                  ? 'Quotation generated successfully!'
-                  : 'Quotation created & sent to Admin for approval!'),
-            ),
-          );
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Quotation generated successfully!'),
+          ),
+        );
       }
     }
   }

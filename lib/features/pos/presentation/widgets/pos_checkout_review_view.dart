@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
-import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/thermal_printer_service.dart';
-import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../cubit/pos_cubit.dart';
@@ -20,6 +17,10 @@ class PosCheckoutReviewView extends StatefulWidget {
 }
 
 class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
+  final _customerFormKey = GlobalKey<FormState>();
+  final TextEditingController _custNameCtrl = TextEditingController();
+  final TextEditingController _custPhoneCtrl = TextEditingController();
+  final TextEditingController _custAddressCtrl = TextEditingController();
   final TextEditingController _paidCtrl = TextEditingController();
   final TextEditingController _notesCtrl = TextEditingController();
   final TextEditingController _refCtrl = TextEditingController();
@@ -34,6 +35,15 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
     super.initState();
     final cubit = context.read<PosCubit>();
     final state = cubit.state;
+    _custNameCtrl.text = state.customerNameInput.isNotEmpty
+        ? state.customerNameInput
+        : (state.selectedCustomer?.name ?? '');
+    _custPhoneCtrl.text = state.customerPhoneInput.isNotEmpty
+        ? state.customerPhoneInput
+        : (state.selectedCustomer?.phone ?? '');
+    _custAddressCtrl.text = state.customerAddressInput.isNotEmpty
+        ? state.customerAddressInput
+        : (state.selectedCustomer?.address ?? '');
     _paidCtrl.text = (state.paid > 0 ? state.paid : state.total).toStringAsFixed(2);
     _notesCtrl.text = state.notes;
     _refCtrl.text = state.paymentReference;
@@ -41,6 +51,9 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
 
   @override
   void dispose() {
+    _custNameCtrl.dispose();
+    _custPhoneCtrl.dispose();
+    _custAddressCtrl.dispose();
     _paidCtrl.dispose();
     _notesCtrl.dispose();
     _refCtrl.dispose();
@@ -68,7 +81,7 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
           appBar: AppHeader(
             title: 'Cart & Checkout Review',
             breadcrumbs: const ['POS Billing'],
-            subtitle: 'Cashier: ${state.cashierName} • Customer: ${customer?.name ?? "Walk-in Customer"}',
+            subtitle: 'Cashier: ${state.cashierName} • Customer: ${_custNameCtrl.text.trim().isNotEmpty ? _custNameCtrl.text.trim() : (customer?.name ?? "Enter Details")}',
             showBackButton: true,
             onBackPressed: () => cubit.setViewMode(PosViewMode.workspace),
             actions: [
@@ -83,28 +96,9 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
           body: LayoutBuilder(
             builder: (context, constraints) {
               final isWide = constraints.maxWidth >= 900;
-              final isAdmin = _isAdmin(context);
 
               return Column(
                 children: [
-                  if (!isAdmin)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
-                      color: AppColors.infoContainer,
-                      child: const Row(
-                        children: [
-                          Icon(DarviIcons.info, size: 18, color: AppColors.info),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Employee Billing Mode: Tap "Bill These Items" to send this bill to Admin for approval. Print & QR unlock in My Requests once accepted.',
-                              style: TextStyle(fontSize: 12, color: AppColors.infoText, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(AppSpacing.md),
@@ -124,16 +118,16 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                                   ),
                                 ),
                                 const SizedBox(width: AppSpacing.md),
-                                // RIGHT COLUMN: Payment & Settlement & Printing
+                                // RIGHT COLUMN: Customer Details, Payment & Settlement & Printing
                                 Expanded(
                                   flex: 4,
                                   child: Column(
                                     children: [
+                                      _buildCustomerDetailsCard(context, cubit, state),
+                                      const SizedBox(height: AppSpacing.md),
                                       _buildPaymentCard(context, cubit, state),
-                                      if (isAdmin) ...[
-                                        const SizedBox(height: AppSpacing.md),
-                                        _buildPrintOptionsCard(context, cubit, state),
-                                      ],
+                                      const SizedBox(height: AppSpacing.md),
+                                      _buildPrintOptionsCard(context, cubit, state),
                                     ],
                                   ),
                                 ),
@@ -141,15 +135,15 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                             )
                           : Column(
                               children: [
+                                _buildCustomerDetailsCard(context, cubit, state),
+                                const SizedBox(height: AppSpacing.md),
                                 _buildOrderTableCard(state),
                                 const SizedBox(height: AppSpacing.md),
                                 _buildFinancialBreakdownCard(state),
                                 const SizedBox(height: AppSpacing.md),
                                 _buildPaymentCard(context, cubit, state),
-                                if (isAdmin) ...[
-                                  const SizedBox(height: AppSpacing.md),
-                                  _buildPrintOptionsCard(context, cubit, state),
-                                ],
+                                const SizedBox(height: AppSpacing.md),
+                                _buildPrintOptionsCard(context, cubit, state),
                               ],
                             ),
                     ),
@@ -161,6 +155,137 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildCustomerDetailsCard(BuildContext context, PosCubit cubit, PosState state) {
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadii.md,
+        side: BorderSide(color: Colors.grey.shade300),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Form(
+          key: _customerFormKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(TablerIcons.user, color: Color(0xFF135D44), size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Customer Details',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ),
+                  Text(
+                    '* Required',
+                    style: TextStyle(fontSize: 11, color: Colors.red, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+              const Divider(height: 20),
+              if (state.customers.isNotEmpty) ...[
+                DropdownButtonFormField<int?>(
+                  isExpanded: true,
+                  value: state.selectedCustomerId,
+                  decoration: InputDecoration(
+                    labelText: 'Select Existing Customer (Optional)',
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    border: OutlineInputBorder(borderRadius: AppRadii.sm),
+                    isDense: true,
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('New / Manual Entry'),
+                    ),
+                    ...state.customers.map(
+                      (c) => DropdownMenuItem<int?>(
+                        value: c.id,
+                        child: Text(
+                          '${c.name}${c.phone != null && c.phone!.isNotEmpty ? " • ${c.phone}" : ""}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (id) {
+                    cubit.selectCustomer(id);
+                    if (id == null) {
+                      _custNameCtrl.clear();
+                      _custPhoneCtrl.clear();
+                      _custAddressCtrl.clear();
+                    } else {
+                      final picked = state.customers.cast<CustomerModel?>().firstWhere(
+                            (c) => c?.id == id,
+                            orElse: () => null,
+                          );
+                      if (picked != null) {
+                        _custNameCtrl.text = picked.name;
+                        _custPhoneCtrl.text = picked.phone ?? '';
+                        _custAddressCtrl.text = picked.address ?? '';
+                      }
+                    }
+                    setState(() {});
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              TextFormField(
+                controller: _custNameCtrl,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Customer Name *',
+                  hintText: 'Enter customer full name',
+                  prefixIcon: Icon(TablerIcons.user, size: 18),
+                  isDense: true,
+                ),
+                validator: (val) => (val == null || val.trim().isEmpty) ? 'Customer name is required' : null,
+                onChanged: (val) {
+                  cubit.setCustomerNameInput(val);
+                  setState(() {});
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                controller: _custPhoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Mobile Number *',
+                  hintText: 'Enter 10-digit mobile number',
+                  prefixIcon: Icon(TablerIcons.phone, size: 18),
+                  isDense: true,
+                ),
+                validator: (val) {
+                  final trimmed = (val ?? '').trim();
+                  if (trimmed.isEmpty) return 'Mobile number is required';
+                  if (trimmed.length < 7) return 'Enter a valid mobile number';
+                  return null;
+                },
+                onChanged: (val) => cubit.setCustomerPhoneInput(val),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                controller: _custAddressCtrl,
+                maxLines: 2,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Address (Optional)',
+                  hintText: 'Village, town, or delivery address',
+                  prefixIcon: Icon(TablerIcons.mapPin, size: 18),
+                  isDense: true,
+                ),
+                onChanged: (val) => cubit.setCustomerAddressInput(val),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -812,11 +937,6 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
               runSpacing: 6,
               children: [
                 ChoiceChip(
-                  label: const Text('System Spooler'),
-                  selected: state.printTransportMode == PrintTransportMode.systemSpooler,
-                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.systemSpooler),
-                ),
-                ChoiceChip(
                   label: const Text('Bluetooth 58mm'),
                   selected: state.printTransportMode == PrintTransportMode.bluetoothDirect,
                   onSelected: (_) {
@@ -825,9 +945,9 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                   },
                 ),
                 ChoiceChip(
-                  label: const Text('Cleanter App'),
-                  selected: state.printTransportMode == PrintTransportMode.clenterClient,
-                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.clenterClient),
+                  label: const Text('System Spooler'),
+                  selected: state.printTransportMode == PrintTransportMode.systemSpooler,
+                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.systemSpooler),
                 ),
               ],
             ),
@@ -937,16 +1057,7 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
     );
   }
 
-  bool _isAdmin(BuildContext context) {
-    try {
-      return context.watch<AppCubit>().isAdmin;
-    } catch (_) {
-      return true;
-    }
-  }
-
   Widget _buildBottomCheckoutDock(BuildContext context, PosCubit cubit, PosState state) {
-    final isAdmin = _isAdmin(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
       decoration: BoxDecoration(
@@ -996,22 +1107,20 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (isAdmin) ...[
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF135D44),
-                      side: const BorderSide(color: Color(0xFF135D44)),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
-                    ),
-                    icon: const Icon(TablerIcons.printer, size: 16),
-                    label: const Text('Print', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    onPressed: state.receiptProcessing || state.cart.isEmpty
-                        ? null
-                        : () => cubit.printReceiptSmooth(),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF135D44),
+                    side: const BorderSide(color: Color(0xFF135D44)),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
                   ),
-                  const SizedBox(width: 8),
-                ],
+                  icon: const Icon(TablerIcons.printer, size: 16),
+                  label: const Text('Print', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  onPressed: state.receiptProcessing || state.cart.isEmpty
+                      ? null
+                      : () => cubit.printReceiptSmooth(),
+                ),
+                const SizedBox(width: 8),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF135D44),
@@ -1027,58 +1136,25 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                         )
                       : const Icon(TablerIcons.circleCheck, size: 16),
                   label: Text(
-                    state.isCheckingOut
-                        ? 'Processing...'
-                        : (isAdmin ? 'Complete Sale' : 'Bill These Items'),
+                    state.isCheckingOut ? 'Processing...' : 'Complete Sale',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                   onPressed: state.isCheckingOut || state.cart.isEmpty
                       ? null
                       : () async {
-                          if (isAdmin) {
-                            await cubit.checkout();
-                          } else {
-                            final deps = AppScope.of(context);
-                            final customer = state.selectedCustomer;
-                            final input = SaleCheckoutInput(
-                              items: state.cart,
-                              customerId: state.selectedCustomerId,
-                              cashierName: state.cashierName,
-                              orderDiscount: state.orderDiscount,
-                              taxEnabled: state.taxEnabled,
-                              taxRate: state.taxRate,
-                              paymentMethod: state.paymentMethod,
-                              paymentAccountId: state.selectedPaymentAccountId,
-                              paymentReference: state.paymentReference.trim().isEmpty ? null : state.paymentReference.trim(),
-                              splitPayments: state.splitPayments.isNotEmpty ? state.splitPayments : null,
-                              paid: state.paymentMethod == PaymentMethod.credit
-                                  ? 0
-                                  : (state.paid > 0 ? state.paid : state.total),
-                              notes: state.notes.trim().isEmpty ? null : state.notes.trim(),
+                          if (!(_customerFormKey.currentState?.validate() ?? false)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Please enter Customer Name and Mobile Number.'),
+                                backgroundColor: Colors.red,
+                              ),
                             );
-                            await deps.employeeRequestRepository.submitBillRequest(
-                              employeeName: state.cashierName,
-                              customerId: state.selectedCustomerId,
-                              customerName: customer?.name ?? 'Walk-in Customer',
-                              customerPhone: customer?.phone,
-                              checkoutInput: input,
-                              cartItems: state.cart,
-                              subtotal: state.subtotal,
-                              discountTotal: state.orderDiscount,
-                              taxTotal: state.tax,
-                              totalAmount: state.total,
-                            );
-                            cubit.newSale();
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Bill request sent to Admin for approval!'),
-                                  backgroundColor: AppColors.success,
-                                ),
-                              );
-                              context.go('/employee-requests');
-                            }
+                            return;
                           }
+                          cubit.setCustomerNameInput(_custNameCtrl.text.trim());
+                          cubit.setCustomerPhoneInput(_custPhoneCtrl.text.trim());
+                          cubit.setCustomerAddressInput(_custAddressCtrl.text.trim());
+                          await cubit.checkout();
                         },
                 ),
               ],

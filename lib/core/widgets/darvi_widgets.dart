@@ -96,15 +96,20 @@ class DarviPageHeader extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDarkBg = backgroundColor.computeLuminance() < 0.3;
+    final fgColor = isDarkBg ? Colors.white : AppColors.textPrimary;
+    final subColor = isDarkBg ? Colors.white70 : AppColors.textSecondary;
+
     return AppBar(
       backgroundColor: backgroundColor,
+      foregroundColor: fgColor,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
       leading: showBackButton
           ? IconButton(
-              icon: const Icon(DarviIcons.back, size: 22, color: AppColors.textPrimary),
+              icon: Icon(DarviIcons.back, size: 22, color: fgColor),
               tooltip: 'Back',
               onPressed: onBackPressed ?? () => Navigator.maybePop(context),
             )
@@ -118,11 +123,11 @@ class DarviPageHeader extends StatelessWidget implements PreferredSizeWidget {
               padding: const EdgeInsets.only(bottom: 2),
               child: Text(
                 breadcrumbs!.join(' / ').toUpperCase(),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.5,
-                  color: AppColors.primary,
+                  color: isDarkBg ? Colors.white70 : AppColors.primary,
                 ),
               ),
             ),
@@ -130,10 +135,10 @@ class DarviPageHeader extends StatelessWidget implements PreferredSizeWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+              color: fgColor,
             ),
           ),
           if (subtitle != null)
@@ -141,10 +146,10 @@ class DarviPageHeader extends StatelessWidget implements PreferredSizeWidget {
               subtitle!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
-                color: AppColors.textSecondary,
+                color: subColor,
               ),
             ),
         ],

@@ -6,6 +6,7 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/models/app_models.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../cubit/dashboard_cubit.dart';
@@ -104,19 +105,24 @@ class _HomeDashboardView extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            ...state.lowStockProducts.map((p) => ListTile(
-                                  dense: true,
-                                  leading: const Icon(TablerIcons.packages, color: AppColors.error),
-                                  title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                                  subtitle: Text('Current Stock: ${p.stockQty} ${p.unit} (Threshold: ${p.lowStockThreshold})'),
-                                  trailing: TextButton(
-                                    onPressed: () {
-                                      Navigator.of(ctx).pop();
-                                      context.go('/products');
-                                    },
-                                    child: const Text('Restock'),
-                                  ),
-                                )),
+                            ...state.lowStockProducts.map((p) {
+                                  final canProducts = context.read<AppCubit>().can(PermissionModule.products, PermissionAction.view);
+                                  return ListTile(
+                                    dense: true,
+                                    leading: const Icon(TablerIcons.packages, color: AppColors.error),
+                                    title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    subtitle: Text('Current Stock: ${p.stockQty} ${p.unit} (Threshold: ${p.lowStockThreshold})'),
+                                    trailing: canProducts
+                                        ? TextButton(
+                                            onPressed: () {
+                                              Navigator.of(ctx).pop();
+                                              context.go('/products');
+                                            },
+                                            child: const Text('Restock'),
+                                          )
+                                        : null,
+                                  );
+                                }),
                           ],
                           if (state.pendingFollowUps.isNotEmpty) ...[
                             Padding(
@@ -132,19 +138,24 @@ class _HomeDashboardView extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            ...state.pendingFollowUps.map((l) => ListTile(
-                                  dense: true,
-                                  leading: const Icon(TablerIcons.user, color: AppColors.leafAccent),
-                                  title: Text(l.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                                  subtitle: Text('${l.phone} • ${l.requirements ?? "General inquiry"}'),
-                                  trailing: TextButton(
-                                    onPressed: () {
-                                      Navigator.of(ctx).pop();
-                                      context.go('/crm');
-                                    },
-                                    child: const Text('View Lead'),
-                                  ),
-                                )),
+                            ...state.pendingFollowUps.map((l) {
+                                  final canCrm = context.read<AppCubit>().can(PermissionModule.crm, PermissionAction.view);
+                                  return ListTile(
+                                    dense: true,
+                                    leading: const Icon(TablerIcons.user, color: AppColors.leafAccent),
+                                    title: Text(l.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    subtitle: Text('${l.phone} • ${l.requirements ?? "General inquiry"}'),
+                                    trailing: canCrm
+                                        ? TextButton(
+                                            onPressed: () {
+                                              Navigator.of(ctx).pop();
+                                              context.go('/crm');
+                                            },
+                                            child: const Text('View Lead'),
+                                          )
+                                        : null,
+                                  );
+                                }),
                           ],
                         ],
                       ),
@@ -280,7 +291,7 @@ class _HomeDashboardView extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           const Text(
-                            'Create bills or quotations and send them to Admin for approval. Once approved, print receipts or show customer QR codes from My Requests.',
+                            'Create bills, generate quotations, print 58mm Bluetooth receipts, and track your earned incentives and payouts.',
                             style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -296,9 +307,9 @@ class _HomeDashboardView extends StatelessWidget {
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
                                 child: DarviSecondaryButton(
-                                  label: 'My Requests',
-                                  icon: DarviIcons.checkCircle,
-                                  onPressed: () => context.go('/employee-requests'),
+                                  label: 'My Payouts',
+                                  icon: DarviIcons.accounts,
+                                  onPressed: () => context.go('/employee-payouts'),
                                 ),
                               ),
                             ],

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../local/db/app_database.dart';
 import '../../domain/repositories/repositories.dart';
 
@@ -274,11 +277,17 @@ class LocalEmployeeRepository implements EmployeeRepository {
     if (callerRole != null && callerRole != UserRole.admin) {
       throw AppException('Access denied: Deleting employee requires admin permission');
     }
-    final canDel = await canDeleteEmployee(id);
-    if (!canDel) {
-      throw AppException('Cannot permanently delete employee with historical records. Deactivate the employee instead.');
-    }
-    await _db.customStatement('DELETE FROM employees WHERE id = ?', [id]);
+    await _db.transaction(() async {
+      await _db.customStatement('UPDATE sales SET employee_id = NULL WHERE employee_id = ?', [id]);
+      await _db.customStatement('DELETE FROM attendances WHERE employee_id = ?', [id]);
+      await _db.customStatement('DELETE FROM payroll_records WHERE employee_id = ?', [id]);
+      await _db.customStatement('DELETE FROM incentive_claims WHERE employee_id = ?', [id]);
+      await _db.customStatement('DELETE FROM leave_requests WHERE employee_id = ?', [id]);
+      await _db.customStatement('DELETE FROM sales_targets WHERE employee_id = ?', [id]);
+      await _db.customStatement('DELETE FROM incentive_rules WHERE employee_id = ?', [id]);
+      await _db.customStatement('DELETE FROM employee_requests WHERE employee_id = ?', [id]);
+      await _db.customStatement('DELETE FROM employees WHERE id = ?', [id]);
+    });
   }
 
   // -------------------------------------------------------------
@@ -1022,7 +1031,7 @@ class LocalEmployeeRepository implements EmployeeRepository {
 
   @override
   Future<List<IncentiveRuleModel>> getIncentiveRules({int workspaceId = 1}) async {
-    final rows = await _db.customSelect('SELECT * FROM incentive_rules WHERE workspace_id = ?', readsFrom: {}, variables: [Variable.withInt(workspaceId)]).get();
+    final rows = await _db.customSelect('SELECT * FROM incentive_rules WHERE workspace_id = ? ORDER BY id DESC', readsFrom: {}, variables: [Variable.withInt(workspaceId)]).get();
     return rows.map((r) {
       return IncentiveRuleModel(
         id: r.data['id'] as int? ?? 0,
@@ -1033,6 +1042,7 @@ class LocalEmployeeRepository implements EmployeeRepository {
         rewardRate: (r.data['reward_rate'] as num? ?? 0.0).toDouble(),
         targetProductId: r.data['target_product_id'] as int?,
         targetCategoryId: r.data['target_category_id'] as int?,
+        employeeId: r.data['employee_id'] as int?,
         isActive: (r.data['is_active'] as int? ?? 1) == 1,
       );
     }).toList();
@@ -1042,11 +1052,44 @@ class LocalEmployeeRepository implements EmployeeRepository {
   Future<int> createIncentiveRule(IncentiveRuleModel rule) async {
     final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     await _db.customStatement('''
-      INSERT INTO incentive_rules (workspace_id, name, rule_type, threshold_amount, reward_rate, target_product_id, target_category_id, is_active, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ''', [rule.workspaceId, rule.name, rule.ruleType, rule.thresholdAmount, rule.rewardRate, rule.targetProductId, rule.targetCategoryId, rule.isActive ? 1 : 0, nowSeconds]);
+      INSERT INTO incentive_rules (workspace_id, name, rule_type, threshold_amount, reward_rate, target_product_id, target_category_id, employee_id, is_active, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', [rule.workspaceId, rule.name, rule.ruleType, rule.thresholdAmount, rule.rewardRate, rule.targetProductId, rule.targetCategoryId, rule.employeeId, rule.isActive ? 1 : 0, nowSeconds]);
     final last = await _db.customSelect('SELECT last_insert_rowid() as id', readsFrom: {}).getSingle();
-    return last.data['id'] as int;
+    final id = last.data['id'] as int;
+    unawaited(
+      SupabaseSyncService().pushIncentiveRule(
+        IncentiveRuleModel(
+          id: id,
+          workspaceId: rule.workspaceId,
+          name: rule.name,
+          ruleType: rule.ruleType,
+          thresholdAmount: rule.thresholdAmount,
+          rewardRate: rule.rewardRate,
+          targetProductId: rule.targetProductId,
+          targetCategoryId: rule.targetCategoryId,
+          employeeId: rule.employeeId,
+          isActive: rule.isActive,
+        ),
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> updateIncentiveRule(IncentiveRuleModel rule) async {
+    await _db.customStatement('''
+      UPDATE incentive_rules
+      SET name = ?, rule_type = ?, threshold_amount = ?, reward_rate = ?, target_product_id = ?, target_category_id = ?, employee_id = ?, is_active = ?
+      WHERE id = ?
+    ''', [rule.name, rule.ruleType, rule.thresholdAmount, rule.rewardRate, rule.targetProductId, rule.targetCategoryId, rule.employeeId, rule.isActive ? 1 : 0, rule.id]);
+    unawaited(SupabaseSyncService().pushIncentiveRule(rule));
+  }
+
+  @override
+  Future<void> deleteIncentiveRule(int ruleId) async {
+    await _db.customStatement('DELETE FROM incentive_rules WHERE id = ?', [ruleId]);
+    unawaited(SupabaseSyncService().deleteIncentiveRuleRemote(ruleId));
   }
 
   @override

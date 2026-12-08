@@ -12,24 +12,26 @@ class PosHeader extends StatelessWidget implements PreferredSizeWidget {
   const PosHeader({super.key});
 
   @override
-  Size get preferredSize => const Size.fromHeight(AppHeader.kAppHeaderHeight);
+  Size get preferredSize => const Size.fromHeight(AppHeader.kAppHeaderHeight + 1.0);
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
     return BlocBuilder<PosCubit, PosState>(
       builder: (context, state) {
         final cubit = context.read<PosCubit>();
 
         return AppHeader(
           title: 'POS Billing',
-          subtitle: 'Agri Tech Hubli',
+          subtitle: isMobile ? null : 'Agri Tech Hubli',
           actions: [
             // Cashier Name with Quick Edit
             InkWell(
               borderRadius: AppRadii.sm,
               onTap: () => _showEditCashierDialog(context, cubit, state.cashierName),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                constraints: BoxConstraints(maxWidth: isMobile ? 96 : 160),
+                padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.primaryContainer,
                   borderRadius: BorderRadius.circular(6),
@@ -37,18 +39,22 @@ class PosHeader extends StatelessWidget implements PreferredSizeWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(TablerIcons.user, color: AppColors.primary, size: 16),
+                    const Icon(TablerIcons.user, color: AppColors.primary, size: 15),
                     const SizedBox(width: 4),
-                    Text(
-                      state.cashierName,
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        state.cashierName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 2),
-                    const Icon(TablerIcons.chevronDown, color: AppColors.primary, size: 14),
+                    const Icon(TablerIcons.chevronDown, color: AppColors.primary, size: 13),
                   ],
                 ),
               ),
@@ -58,27 +64,41 @@ class PosHeader extends StatelessWidget implements PreferredSizeWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    side: const BorderSide(color: AppColors.border),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    minimumSize: const Size(0, 32),
-                  ),
-                  icon: const Icon(TablerIcons.playerPause, size: 14),
-                  label: const Text('Held', style: TextStyle(fontSize: 12)),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => BlocProvider.value(
-                      value: cubit,
-                      child: const PosHeldBillsDialog(),
+                if (isMobile)
+                  IconButton(
+                    tooltip: 'Held Bills (${state.heldBills.length})',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(TablerIcons.playerPause, size: 18, color: AppColors.textPrimary),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => BlocProvider.value(
+                        value: cubit,
+                        child: const PosHeldBillsDialog(),
+                      ),
+                    ),
+                  )
+                else
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    icon: const Icon(TablerIcons.playerPause, size: 14),
+                    label: const Text('Held', style: TextStyle(fontSize: 12)),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => BlocProvider.value(
+                        value: cubit,
+                        child: const PosHeldBillsDialog(),
+                      ),
                     ),
                   ),
-                ),
                 if (state.heldBills.isNotEmpty)
                   Positioned(
-                    right: -4,
-                    top: -4,
+                    right: isMobile ? 2 : -4,
+                    top: isMobile ? 2 : -4,
                     child: Container(
                       padding: const EdgeInsets.all(4),
                       decoration: const BoxDecoration(
@@ -102,6 +122,7 @@ class PosHeader extends StatelessWidget implements PreferredSizeWidget {
             if (state.cart.isNotEmpty)
               IconButton(
                 tooltip: 'Park / Hold Current Bill',
+                visualDensity: VisualDensity.compact,
                 icon: const Icon(TablerIcons.bookmarkPlus, color: AppColors.warning, size: 18),
                 onPressed: () => _showParkBillDialog(context, cubit),
               ),
@@ -109,6 +130,7 @@ class PosHeader extends StatelessWidget implements PreferredSizeWidget {
             // Clear Cart / New Bill
             IconButton(
               tooltip: 'New Bill / Clear Cart',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(TablerIcons.refresh, color: AppColors.textPrimary, size: 18),
               onPressed: () {
                 if (state.cart.isNotEmpty) {

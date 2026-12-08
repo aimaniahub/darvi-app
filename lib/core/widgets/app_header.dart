@@ -141,28 +141,32 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     if (titleWidget != null) return titleWidget!;
 
     final trails = _resolvedBreadcrumbs;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isNarrow = screenWidth < 440;
+    final showLogo = !(isNarrow && _shouldShowBackButton(context));
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         // Persistent Darvi Brand Logo Mark
-        Container(
-          width: 32,
-          height: 32,
-          margin: const EdgeInsets.only(right: 10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border),
+        if (showLogo)
+          Container(
+            width: isNarrow ? 28 : 32,
+            height: isNarrow ? 28 : 32,
+            margin: const EdgeInsets.only(right: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Image.asset(
+              'assets/darvi_icon.png',
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const Icon(TablerIcons.leaf, color: AppColors.primary, size: 18),
+            ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Image.asset(
-            'assets/darvi_icon.png',
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const Icon(TablerIcons.leaf, color: AppColors.primary, size: 20),
-          ),
-        ),
 
         // Title and Breadcrumbs/Subtitle Column
         Flexible(
@@ -209,8 +213,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 17,
+                      style: TextStyle(
+                        fontSize: isNarrow ? 15.5 : 17,
                         fontWeight: FontWeight.w800,
                         color: AppColors.textPrimary,
                         letterSpacing: -0.2,
@@ -307,11 +311,13 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final leadingWidget = _buildLeading(context);
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isMobile = screenWidth < 600;
     final showRoleBadge = screenWidth >= 520;
+    final effectiveHeight = isMobile && height == kAppHeaderHeight ? 56.0 : height;
 
     return AppBar(
-      toolbarHeight: height,
+      toolbarHeight: effectiveHeight,
       backgroundColor: AppColors.surface,
       surfaceTintColor: Colors.transparent,
       foregroundColor: AppColors.textPrimary,

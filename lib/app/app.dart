@@ -131,6 +131,14 @@ class _MiniPosRootState extends State<MiniPosRoot> {
                   GlobalWidgetsLocalizations.delegate,
                   GlobalCupertinoLocalizations.delegate,
                 ],
+                builder: (context, child) {
+                  final media = MediaQuery.of(context);
+                  final clampedScale = media.textScaler.scale(1.0).clamp(0.85, 1.05);
+                  return MediaQuery(
+                    data: media.copyWith(textScaler: TextScaler.linear(clampedScale)),
+                    child: child ?? const SizedBox.shrink(),
+                  );
+                },
                 routerConfig: _appRouter.router,
               );
             },

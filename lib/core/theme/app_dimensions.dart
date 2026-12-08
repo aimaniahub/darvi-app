@@ -3,19 +3,19 @@ import 'package:flutter/material.dart';
 /// Standard sizing, layout dimensions and responsive breakpoints for Darvi Billing.
 class AppDimensions {
   // Standard component heights
-  static const double buttonHeight = 48.0;
-  static const double buttonHeightCompact = 40.0;
+  static const double buttonHeight = 44.0;
+  static const double buttonHeightCompact = 38.0;
   static const double buttonHeightSm = 32.0;
 
-  static const double inputHeight = 48.0;
-  static const double inputHeightCompact = 40.0;
+  static const double inputHeight = 44.0;
+  static const double inputHeightCompact = 38.0;
 
   static const double touchTargetMin = 44.0;
 
-  static const double filterHeight = 38.0;
-  static const double searchBarHeight = 48.0;
+  static const double filterHeight = 36.0;
+  static const double searchBarHeight = 44.0;
 
-  static const double headerHeight = 60.0;
+  static const double headerHeight = 56.0;
   static const double topBarHeight = 56.0;
 
   static const double listRowHeight = 68.0;

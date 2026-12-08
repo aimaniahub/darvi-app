@@ -7,6 +7,7 @@ import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../../domain/entities/app_entities.dart';
 import '../cubit/employees_cubit.dart';
 
 class EmployeesPage extends StatelessWidget {
@@ -451,10 +452,7 @@ class _EmployeesViewState extends State<_EmployeesView> {
                     items: const [
                       DropdownMenuItem(value: null, child: Text('All Roles')),
                       DropdownMenuItem(value: 'admin', child: Text('Admin')),
-                      DropdownMenuItem(value: 'manager', child: Text('Manager')),
-                      DropdownMenuItem(value: 'cashier', child: Text('Cashier')),
-                      DropdownMenuItem(value: 'field_officer', child: Text('Field Officer')),
-                      DropdownMenuItem(value: 'agronomist', child: Text('Agronomist')),
+                      DropdownMenuItem(value: 'cashier', child: Text('Nursery Employee')),
                     ],
                     onChanged: (val) => setState(() => _selectedRoleFilter = val),
                   ),
@@ -566,7 +564,9 @@ class _EmployeesViewState extends State<_EmployeesView> {
                         cellBuilder: (ctx, emp, _) => Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            AppBadge.neutral(label: emp.role.replaceAll('_', ' ').toUpperCase()),
+                            AppBadge.neutral(
+                              label: emp.role == 'admin' ? 'ADMIN' : 'NURSERY EMP',
+                            ),
                             const SizedBox(width: 4),
                             Text('(${emp.department})', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                           ],
@@ -610,6 +610,8 @@ class _EmployeesViewState extends State<_EmployeesView> {
                               _openRoleChangeDialog(context, emp);
                             } else if (action == 'toggle_status') {
                               cubit.setEmployeeStatus(emp.id, !emp.isActive, callerRole: currentUserRole);
+                            } else if (action == 'delete') {
+                              _confirmDeleteEmployee(context, emp, currentUserRole);
                             }
                           },
                           itemBuilder: (context) => [
@@ -620,6 +622,17 @@ class _EmployeesViewState extends State<_EmployeesView> {
                               PopupMenuItem(
                                 value: 'toggle_status',
                                 child: Text(emp.isActive ? 'Deactivate Staff' : 'Reactivate Staff'),
+                              ),
+                              const PopupMenuDivider(),
+                              const PopupMenuItem(
+                                value: 'delete',
+                                child: Row(
+                                  children: [
+                                    Icon(TablerIcons.trash, size: 16, color: AppColors.error),
+                                    SizedBox(width: 8),
+                                    Text('Delete Staff', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w600)),
+                                  ],
+                                ),
                               ),
                             ],
                           ],
@@ -681,9 +694,43 @@ class _EmployeesViewState extends State<_EmployeesView> {
                                 ],
                               ),
                             ),
-                            IconButton(
-                              icon: const Icon(TablerIcons.chevronRight, size: 20),
-                              onPressed: () => _openEmployeeProfileSheet(context, emp, state),
+                            PopupMenuButton<String>(
+                              icon: const Icon(TablerIcons.dotsVertical, size: 20),
+                              onSelected: (action) {
+                                if (action == 'view_profile') {
+                                  _openEmployeeProfileSheet(context, emp, state);
+                                } else if (action == 'edit') {
+                                  _openEmployeeEditor(context, existing: emp);
+                                } else if (action == 'change_role') {
+                                  _openRoleChangeDialog(context, emp);
+                                } else if (action == 'toggle_status') {
+                                  cubit.setEmployeeStatus(emp.id, !emp.isActive, callerRole: currentUserRole);
+                                } else if (action == 'delete') {
+                                  _confirmDeleteEmployee(context, emp, currentUserRole);
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                const PopupMenuItem(value: 'view_profile', child: Text('View Profile & Audit')),
+                                if (isAdmin) ...[
+                                  const PopupMenuItem(value: 'edit', child: Text('Edit Staff Details')),
+                                  const PopupMenuItem(value: 'change_role', child: Text('Change Role (RBAC)')),
+                                  PopupMenuItem(
+                                    value: 'toggle_status',
+                                    child: Text(emp.isActive ? 'Deactivate Staff' : 'Reactivate Staff'),
+                                  ),
+                                  const PopupMenuDivider(),
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    child: Row(
+                                      children: [
+                                        Icon(TablerIcons.trash, size: 16, color: AppColors.error),
+                                        SizedBox(width: 8),
+                                        Text('Delete Staff', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w600)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ],
                         ),
@@ -1707,12 +1754,120 @@ class _EmployeesViewState extends State<_EmployeesView> {
           const SizedBox(height: AppSpacing.lg),
         ],
 
-        // 2. Sales Targets Section (Visible in Overview or Rules tab)
+        // 2. Per-Product Incentive % Rules & Sales Targets (Visible in Overview or Rules tab)
         if (showAll || showRulesOnly) ...[
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Individual Sales Targets & Incentive Rules', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const Expanded(
+                child: Text(
+                  'Per-Product Incentive Rules (%)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ),
+              if (isAdmin)
+                AppButton.primary(
+                  label: '+ Product Rule',
+                  icon: TablerIcons.percentage,
+                  onPressed: () => _openProductIncentiveRuleDialog(context, state),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (state.incentiveRules.isEmpty)
+            const AppEmptyState(
+              icon: TablerIcons.percentage,
+              title: 'No product incentive rules configured',
+              message: 'Add a product incentive % (e.g. 2.4%) for Nursery staff to auto-credit commissions on every sale.',
+            )
+          else
+            FutureBuilder<List<ProductView>>(
+              future: AppScope.of(context).productRepository.getProducts(),
+              builder: (context, prodSnap) {
+                final products = prodSnap.data ?? const <ProductView>[];
+                return ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: state.incentiveRules.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, idx) {
+                    final rule = state.incentiveRules[idx];
+                    final emp = rule.employeeId != null
+                        ? state.employees.where((e) => e.id == rule.employeeId).firstOrNull
+                        : null;
+                    final prod = rule.targetProductId != null
+                        ? products.where((p) => p.id == rule.targetProductId).firstOrNull
+                        : null;
+                    final empLabel = emp != null ? emp.name : 'All Nursery Staff';
+                    final prodLabel = prod != null ? prod.name : (rule.targetProductId != null ? 'Product #${rule.targetProductId}' : 'All Products');
+                    final rateLabel = rule.ruleType == 'fixed_per_product'
+                        ? '₹${rule.rewardRate.toStringAsFixed(2)} / unit'
+                        : '${rule.rewardRate.toStringAsFixed(2)}%';
+
+                    return AppCard.bordered(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    rule.name.isNotEmpty ? rule.name : prodLabel,
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Product: $prodLabel • Nursery: $empLabel',
+                                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: rule.isActive ? AppColors.primaryContainer : Colors.grey.shade200,
+                                borderRadius: AppRadii.sm,
+                              ),
+                              child: Text(
+                                rateLabel,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: rule.isActive ? AppColors.primaryDark : AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            if (isAdmin) ...[
+                              const SizedBox(width: 4),
+                              IconButton(
+                                icon: const Icon(TablerIcons.edit, size: 18, color: AppColors.primary),
+                                tooltip: 'Edit Incentive %',
+                                onPressed: () => _openProductIncentiveRuleDialog(context, state, existing: rule),
+                              ),
+                              IconButton(
+                                icon: const Icon(TablerIcons.trash, size: 18, color: AppColors.error),
+                                tooltip: 'Delete Rule',
+                                onPressed: () => cubit.deleteIncentiveRule(rule.id),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          const SizedBox(height: AppSpacing.lg),
+
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Text('Individual Sales Targets', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              ),
               if (isAdmin)
                 AppButton.secondary(
                   label: '+ Assign Target',
@@ -1878,6 +2033,7 @@ class _EmployeesViewState extends State<_EmployeesView> {
 
   void _openEmployeeEditor(BuildContext context, {EmployeeModel? existing}) {
     final cubit = context.read<EmployeesCubit>();
+    final isAdmin = _getCurrentUserRole(context) == UserRole.admin;
 
     final codeCtrl = TextEditingController(text: existing?.employeeCode ?? 'EMP${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}');
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
@@ -1886,7 +2042,7 @@ class _EmployeesViewState extends State<_EmployeesView> {
     final addressCtrl = TextEditingController(text: existing?.address ?? '');
     final emergencyCtrl = TextEditingController(text: existing?.emergencyContact ?? '');
     final desigCtrl = TextEditingController(text: existing?.designation ?? 'Store Staff');
-    final pinCtrl = TextEditingController(text: existing?.loginPin ?? '1234');
+    final pinCtrl = TextEditingController(text: existing?.loginPin ?? '');
     final baseSalaryCtrl = TextEditingController(text: (existing?.baseSalary ?? 20000.0).toStringAsFixed(0));
     final allowancesCtrl = TextEditingController(text: (existing?.allowances ?? 1500.0).toStringAsFixed(0));
     final deductionsCtrl = TextEditingController(text: (existing?.fixedDeductions ?? 500.0).toStringAsFixed(0));
@@ -1899,6 +2055,7 @@ class _EmployeesViewState extends State<_EmployeesView> {
     String selectedRole = existing?.role ?? 'cashier';
     String selectedEmpType = existing?.employmentType ?? 'full_time';
     bool isActive = existing?.isActive ?? true;
+    bool obscurePassword = true;
     DateTime joiningDate = existing?.joiningDate ?? DateTime.now();
 
     showModalBottomSheet(
@@ -1916,20 +2073,27 @@ class _EmployeesViewState extends State<_EmployeesView> {
                 height: MediaQuery.of(context).size.height * 0.9,
                 child: Scaffold(
                   appBar: AppHeader(
-                    title: existing == null ? 'Register New Staff Member' : 'Edit Staff Details',
+                    title: existing == null ? 'Register Staff' : 'Edit Staff',
                     breadcrumbs: const ['Staff & Payroll'],
                     showBackButton: true,
+                    showSidebarToggle: false,
                     onBackPressed: () => Navigator.of(context).pop(),
                     actions: [
                       Padding(
-                        padding: const EdgeInsets.only(right: AppSpacing.md),
+                        padding: const EdgeInsets.only(right: AppSpacing.xs),
                         child: AppButton.primary(
-                          label: 'Save Employee',
+                          label: 'Save',
                           icon: TablerIcons.deviceFloppy,
                           onPressed: () {
                             if (nameCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(content: Text('Name and Phone number are required.')),
+                              );
+                              return;
+                            }
+                            if (pinCtrl.text.trim().isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Login Password / PIN is required for the employee.')),
                               );
                               return;
                             }
@@ -1968,44 +2132,59 @@ class _EmployeesViewState extends State<_EmployeesView> {
                       ),
                     ],
                   ),
-                  body: SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('1. Core Personal & Contact Information', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        const SizedBox(height: AppSpacing.sm),
-                        Row(
+                  body: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isCompact = constraints.maxWidth < 600;
+                      return SingleChildScrollView(
+                        padding: EdgeInsets.all(isCompact ? AppSpacing.md : AppSpacing.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(child: AppTextField(controller: codeCtrl, label: 'Employee ID / Code *')),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(flex: 2, child: AppTextField(controller: nameCtrl, label: 'Full Legal Name *')),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Expanded(child: AppTextField(controller: phoneCtrl, label: 'Mobile Number *', keyboardType: TextInputType.phone)),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(child: AppTextField(controller: emailCtrl, label: 'Email Address', keyboardType: TextInputType.emailAddress)),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Expanded(flex: 2, child: AppTextField(controller: addressCtrl, label: 'Residential Address')),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(child: AppTextField(controller: emergencyCtrl, label: 'Emergency Contact Phone')),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
+                            const Text('1. Core Personal & Contact Information', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            const SizedBox(height: AppSpacing.sm),
+                            if (isCompact) ...[
+                              AppTextField(controller: codeCtrl, label: 'Employee ID / Code *'),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: nameCtrl, label: 'Full Legal Name *'),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: phoneCtrl, label: 'Mobile Number *', keyboardType: TextInputType.phone),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: emailCtrl, label: 'Email Address', keyboardType: TextInputType.emailAddress),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: addressCtrl, label: 'Residential Address'),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: emergencyCtrl, label: 'Emergency Contact Phone'),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(child: AppTextField(controller: codeCtrl, label: 'Employee ID / Code *')),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(flex: 2, child: AppTextField(controller: nameCtrl, label: 'Full Legal Name *')),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Row(
+                                children: [
+                                  Expanded(child: AppTextField(controller: phoneCtrl, label: 'Mobile Number *', keyboardType: TextInputType.phone)),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: AppTextField(controller: emailCtrl, label: 'Email Address', keyboardType: TextInputType.emailAddress)),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Row(
+                                children: [
+                                  Expanded(flex: 2, child: AppTextField(controller: addressCtrl, label: 'Residential Address')),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: AppTextField(controller: emergencyCtrl, label: 'Emergency Contact Phone')),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.lg),
 
-                        const Text('2. Organizational & Role Placement', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: AppDropdown<String>(
+                            const Text('2. Role & Login Credentials', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            const SizedBox(height: AppSpacing.sm),
+                            if (isCompact) ...[
+                              AppDropdown<String>(
                                 label: 'Department',
                                 value: selectedDept,
                                 items: const [
@@ -2017,31 +2196,20 @@ class _EmployeesViewState extends State<_EmployeesView> {
                                 ],
                                 onChanged: (v) => setSheetState(() => selectedDept = v ?? selectedDept),
                               ),
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(child: AppTextField(controller: desigCtrl, label: 'Designation')),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: AppDropdown<String>(
-                                label: 'Assigned Role (RBAC)',
-                                value: selectedRole,
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: desigCtrl, label: 'Designation'),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppDropdown<String>(
+                                label: 'Role',
+                                value: selectedRole == 'admin' ? 'admin' : 'cashier',
                                 items: const [
-                                  DropdownMenuItem(value: 'cashier', child: Text('Cashier')),
-                                  DropdownMenuItem(value: 'manager', child: Text('Manager')),
-                                  DropdownMenuItem(value: 'admin', child: Text('Administrator')),
-                                  DropdownMenuItem(value: 'field_officer', child: Text('Field Officer')),
-                                  DropdownMenuItem(value: 'agronomist', child: Text('Agronomist')),
+                                  DropdownMenuItem(value: 'cashier', child: Text('Nursery Employee')),
+                                  DropdownMenuItem(value: 'admin', child: Text('Admin')),
                                 ],
                                 onChanged: (v) => setSheetState(() => selectedRole = v ?? selectedRole),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: AppDropdown<String>(
+                              const SizedBox(height: AppSpacing.sm),
+                              AppDropdown<String>(
                                 label: 'Employment Type',
                                 value: selectedEmpType,
                                 items: const [
@@ -2052,65 +2220,181 @@ class _EmployeesViewState extends State<_EmployeesView> {
                                 ],
                                 onChanged: (v) => setSheetState(() => selectedEmpType = v ?? selectedEmpType),
                               ),
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: AppTextField(
+                              const SizedBox(height: AppSpacing.sm),
+                              TextFormField(
                                 controller: pinCtrl,
-                                label: 'Login PIN (4 or 6 Digits) *',
-                                obscureText: true,
-                                keyboardType: TextInputType.number,
+                                obscureText: obscurePassword,
+                                keyboardType: TextInputType.visiblePassword,
+                                decoration: InputDecoration(
+                                  labelText: 'Login Password / PIN *',
+                                  hintText: 'Create employee password or PIN',
+                                  suffixIcon: IconButton(
+                                    icon: Icon(obscurePassword ? TablerIcons.eye : TablerIcons.eyeOff, size: 18),
+                                    onPressed: () => setSheetState(() => obscurePassword = !obscurePassword),
+                                  ),
+                                ),
                               ),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: AppDropdown<String>(
+                                      label: 'Department',
+                                      value: selectedDept,
+                                      items: const [
+                                        DropdownMenuItem(value: 'Sales', child: Text('Sales')),
+                                        DropdownMenuItem(value: 'Agri-Consulting', child: Text('Agri-Consulting')),
+                                        DropdownMenuItem(value: 'Warehouse', child: Text('Warehouse')),
+                                        DropdownMenuItem(value: 'Operations', child: Text('Operations')),
+                                        DropdownMenuItem(value: 'Accounts', child: Text('Accounts')),
+                                      ],
+                                      onChanged: (v) => setSheetState(() => selectedDept = v ?? selectedDept),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: AppTextField(controller: desigCtrl, label: 'Designation')),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(
+                                    child: AppDropdown<String>(
+                                      label: 'Role',
+                                      value: selectedRole == 'admin' ? 'admin' : 'cashier',
+                                      items: const [
+                                        DropdownMenuItem(value: 'cashier', child: Text('Nursery Employee')),
+                                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                                      ],
+                                      onChanged: (v) => setSheetState(() => selectedRole = v ?? selectedRole),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: AppDropdown<String>(
+                                      label: 'Employment Type',
+                                      value: selectedEmpType,
+                                      items: const [
+                                        DropdownMenuItem(value: 'full_time', child: Text('Full-Time')),
+                                        DropdownMenuItem(value: 'part_time', child: Text('Part-Time')),
+                                        DropdownMenuItem(value: 'contract', child: Text('Contract')),
+                                        DropdownMenuItem(value: 'seasonal', child: Text('Seasonal')),
+                                      ],
+                                      onChanged: (v) => setSheetState(() => selectedEmpType = v ?? selectedEmpType),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: pinCtrl,
+                                      obscureText: obscurePassword,
+                                      keyboardType: TextInputType.visiblePassword,
+                                      decoration: InputDecoration(
+                                        labelText: 'Login Password / PIN *',
+                                        hintText: 'Create employee password or PIN',
+                                        suffixIcon: IconButton(
+                                          icon: Icon(obscurePassword ? TablerIcons.eye : TablerIcons.eyeOff, size: 18),
+                                          onPressed: () => setSheetState(() => obscurePassword = !obscurePassword),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.lg),
+
+                            const Text('3. Salary Structure & Allowances', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            const SizedBox(height: AppSpacing.sm),
+                            if (isCompact) ...[
+                              AmountField(controller: baseSalaryCtrl, label: 'Monthly Base Salary (₹) *'),
+                              const SizedBox(height: AppSpacing.sm),
+                              Row(
+                                children: [
+                                  Expanded(child: AmountField(controller: allowancesCtrl, label: 'Allowances (₹)')),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(child: AmountField(controller: deductionsCtrl, label: 'Deductions (₹)')),
+                                ],
+                              ),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(child: AmountField(controller: baseSalaryCtrl, label: 'Monthly Base Salary (₹) *')),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: AmountField(controller: allowancesCtrl, label: 'Standard Allowances (₹)')),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: AmountField(controller: deductionsCtrl, label: 'Fixed Deductions (₹)')),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.lg),
+
+                            const Text('4. Bank Account & Settlement Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            const SizedBox(height: AppSpacing.sm),
+                            if (isCompact) ...[
+                              AppTextField(controller: bankNameCtrl, label: 'Bank Name'),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: bankHolderCtrl, label: 'Account Holder Name'),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: bankAccCtrl, label: 'Account Number', keyboardType: TextInputType.number),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppTextField(controller: bankIfscCtrl, label: 'IFSC Code'),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(child: AppTextField(controller: bankNameCtrl, label: 'Bank Name')),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: AppTextField(controller: bankHolderCtrl, label: 'Account Holder Name')),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Row(
+                                children: [
+                                  Expanded(child: AppTextField(controller: bankAccCtrl, label: 'Account Number', keyboardType: TextInputType.number)),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: AppTextField(controller: bankIfscCtrl, label: 'IFSC Code')),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.lg),
+
+                            Row(
+                              children: [
+                                Switch(
+                                  value: isActive,
+                                  activeColor: AppColors.primary,
+                                  onChanged: (v) => setSheetState(() => isActive = v),
+                                ),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text('Employee is Active and Available on Roster', style: TextStyle(fontWeight: FontWeight.w600)),
+                                ),
+                              ],
                             ),
+                            if (existing != null && isAdmin) ...[
+                              const SizedBox(height: AppSpacing.lg),
+                              const Divider(),
+                              const SizedBox(height: AppSpacing.sm),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.error,
+                                    side: const BorderSide(color: AppColors.error),
+                                  ),
+                                  icon: const Icon(TablerIcons.trash, size: 18),
+                                  label: const Text('Delete Employee Permanently'),
+                                  onPressed: () {
+                                    Navigator.pop(sheetContext);
+                                    _confirmDeleteEmployee(context, existing, UserRole.admin);
+                                  },
+                                ),
+                              ),
+                            ],
                           ],
                         ),
-                        const SizedBox(height: AppSpacing.lg),
-
-                        const Text('3. Salary Structure & Allowances', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Expanded(child: AmountField(controller: baseSalaryCtrl, label: 'Monthly Base Salary (₹) *')),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(child: AmountField(controller: allowancesCtrl, label: 'Standard Allowances (₹)')),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(child: AmountField(controller: deductionsCtrl, label: 'Fixed Deductions (₹)')),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-
-                        const Text('4. Bank Account & Settlement Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Expanded(child: AppTextField(controller: bankNameCtrl, label: 'Bank Name')),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(child: AppTextField(controller: bankHolderCtrl, label: 'Account Holder Name')),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Expanded(child: AppTextField(controller: bankAccCtrl, label: 'Account Number', keyboardType: TextInputType.number)),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(child: AppTextField(controller: bankIfscCtrl, label: 'IFSC Code')),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-
-                        Row(
-                          children: [
-                            Switch(
-                              value: isActive,
-                              activeColor: AppColors.primary,
-                              onChanged: (v) => setSheetState(() => isActive = v),
-                            ),
-                            const SizedBox(width: 8),
-                            const Text('Employee is Active and Available on Roster', style: TextStyle(fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -2118,6 +2402,34 @@ class _EmployeesViewState extends State<_EmployeesView> {
           },
         );
       },
+    );
+  }
+
+  void _confirmDeleteEmployee(BuildContext context, EmployeeModel emp, UserRole callerRole) {
+    final cubit = context.read<EmployeesCubit>();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Employee'),
+        content: Text(
+          'Are you sure you want to permanently delete ${emp.name} (${emp.employeeCode})? '
+          'Their attendance, payroll, and incentive records will be removed. Sales records will be preserved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              cubit.deleteEmployee(emp.id, callerRole: callerRole);
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -2307,14 +2619,11 @@ class _EmployeesViewState extends State<_EmployeesView> {
                   const SizedBox(height: AppSpacing.md),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    value: selectedRole,
-                    decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'New Role'),
+                    value: selectedRole == 'admin' ? 'admin' : 'cashier',
+                    decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Role'),
                     items: const [
-                      DropdownMenuItem(value: 'cashier', child: Text('Cashier (POS & Sales only)')),
-                      DropdownMenuItem(value: 'manager', child: Text('Manager (Store & Inward operations)')),
-                      DropdownMenuItem(value: 'admin', child: Text('Administrator (Full system authority)')),
-                      DropdownMenuItem(value: 'field_officer', child: Text('Field Officer (CRM & Visits)')),
-                      DropdownMenuItem(value: 'agronomist', child: Text('Agronomist (Consulting & Plots)')),
+                      DropdownMenuItem(value: 'cashier', child: Text('Nursery Employee (POS, Quotations, Attendance & Payouts)')),
+                      DropdownMenuItem(value: 'admin', child: Text('Admin (Full System Access)')),
                     ],
                     onChanged: (v) => setDlgState(() => selectedRole = v ?? selectedRole),
                   ),
@@ -3116,135 +3425,201 @@ class _EmployeesViewState extends State<_EmployeesView> {
     );
   }
 
-  void _openTargetOrRuleDialog(BuildContext context, EmployeesState state) {
+  void _openProductIncentiveRuleDialog(
+    BuildContext context,
+    EmployeesState state, {
+    IncentiveRuleModel? existing,
+  }) async {
     final cubit = context.read<EmployeesCubit>();
-    int? selectedEmpId = state.employees.firstOrNull?.id;
-    final targetRevCtrl = TextEditingController(text: '100000');
-    final ruleNameCtrl = TextEditingController(text: 'Monthly Sales 2% Bonus');
-    final thresholdCtrl = TextEditingController(text: '50000');
-    final rewardRateCtrl = TextEditingController(text: '2.0');
-    String ruleType = 'percentage_revenue';
+    final products = await AppScope.of(context).productRepository.getProducts();
+    if (!context.mounted) return;
+
+    int? selectedProductId = existing?.targetProductId ?? products.firstOrNull?.id;
+    int? selectedEmployeeId = existing?.employeeId;
+    String ruleType = existing?.ruleType ?? 'percentage_revenue';
+    bool isActive = existing?.isActive ?? true;
+    final rateCtrl = TextEditingController(
+      text: (existing?.rewardRate ?? 2.4).toString(),
+    );
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
 
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return DefaultTabController(
-          length: 2,
-          child: AlertDialog(
-            title: const Text('Sales Targets & Incentive Rules'),
-            content: SizedBox(
-              width: 440,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const TabBar(
-                    labelColor: AppColors.primary,
-                    indicatorColor: AppColors.primary,
-                    tabs: [
-                      Tab(text: 'Assign Target'),
-                      Tab(text: 'New Rule'),
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: Text(existing == null ? 'New Product Incentive Rule' : 'Edit Product Incentive Rule'),
+              content: SizedBox(
+                width: 440,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<int?>(
+                        isExpanded: true,
+                        value: selectedEmployeeId,
+                        decoration: const InputDecoration(
+                          labelText: 'Nursery Staff',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          const DropdownMenuItem<int?>(
+                            value: null,
+                            child: Text('All Nursery Staff'),
+                          ),
+                          ...state.employees.where((e) => e.role != 'admin').map((e) {
+                            return DropdownMenuItem<int?>(
+                              value: e.id,
+                              child: Text('${e.name} (${e.employeeCode})'),
+                            );
+                          }),
+                        ],
+                        onChanged: (v) => setDialogState(() => selectedEmployeeId = v),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      DropdownButtonFormField<int?>(
+                        isExpanded: true,
+                        value: selectedProductId,
+                        decoration: const InputDecoration(
+                          labelText: 'Select Product *',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: products.map((p) {
+                          return DropdownMenuItem<int?>(
+                            value: p.id,
+                            child: Text('${p.name} (₹${p.price.toStringAsFixed(0)})'),
+                          );
+                        }).toList(),
+                        onChanged: (v) => setDialogState(() => selectedProductId = v),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        value: ruleType,
+                        decoration: const InputDecoration(
+                          labelText: 'Incentive Type',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'percentage_revenue', child: Text('Percentage (%) per Sale')),
+                          DropdownMenuItem(value: 'fixed_per_product', child: Text('Fixed ₹ per Unit Sold')),
+                        ],
+                        onChanged: (v) => setDialogState(() => ruleType = v ?? ruleType),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppTextField(
+                        controller: rateCtrl,
+                        label: ruleType == 'fixed_per_product' ? 'Fixed Amount (₹) *' : 'Incentive % (e.g. 2.4) *',
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppTextField(
+                        controller: nameCtrl,
+                        label: 'Rule Label (optional)',
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Rule Active'),
+                        value: isActive,
+                        onChanged: (v) => setDialogState(() => isActive = v),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  SizedBox(
-                    height: 250,
-                    child: TabBarView(
-                      children: [
-                        // Assign Target
-                        SingleChildScrollView(
-                          child: Column(
-                            children: [
-                              DropdownButtonFormField<int>(
-                                isExpanded: true,
-                                value: selectedEmpId,
-                                decoration: const InputDecoration(labelText: 'Staff Member', border: OutlineInputBorder()),
-                                items: state.employees.map((e) {
-                                  return DropdownMenuItem(value: e.id, child: Text('${e.name} (${e.role})'));
-                                }).toList(),
-                                onChanged: (v) => selectedEmpId = v,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              AmountField(controller: targetRevCtrl, label: 'Target Revenue (₹) *'),
-                              const SizedBox(height: AppSpacing.md),
-                              AppButton.primary(
-                                label: 'Save Target',
-                                onPressed: () {
-                                  if (selectedEmpId != null) {
-                                    cubit.saveSalesTarget(
-                                      SalesTargetModel(
-                                        id: 0,
-                                        workspaceId: 1,
-                                        employeeId: selectedEmpId!,
-                                        targetType: 'revenue',
-                                        targetAmount: double.tryParse(targetRevCtrl.text) ?? 100000.0,
-                                        currentAmount: 0.0,
-                                        startDate: DateTime(state.selectedYear, state.selectedMonth, 1),
-                                        endDate: DateTime(state.selectedYear, state.selectedMonth + 1, 0, 23, 59, 59),
-                                        status: 'in_progress',
-                                      ),
-                                    );
-                                  }
-                                  Navigator.pop(dialogCtx);
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                        // New Rule
-                        SingleChildScrollView(
-                          child: Column(
-                            children: [
-                              AppTextField(controller: ruleNameCtrl, label: 'Rule Name *'),
-                              const SizedBox(height: AppSpacing.sm),
-                              DropdownButtonFormField<String>(
-                                isExpanded: true,
-                                value: ruleType,
-                                decoration: const InputDecoration(labelText: 'Rule Type', border: OutlineInputBorder()),
-                                items: const [
-                                  DropdownMenuItem(value: 'percentage_revenue', child: Text('Percentage on Revenue (%)')),
-                                  DropdownMenuItem(value: 'fixed_bonus', child: Text('Fixed Cash Bonus (₹)')),
-                                ],
-                                onChanged: (v) => ruleType = v ?? ruleType,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              Row(
-                                children: [
-                                  Expanded(child: AmountField(controller: thresholdCtrl, label: 'Min Threshold (₹)')),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Expanded(child: AppTextField(controller: rewardRateCtrl, label: 'Reward Rate (% or ₹)', keyboardType: TextInputType.number)),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              AppButton.primary(
-                                label: 'Create Incentive Rule',
-                                onPressed: () {
-                                  cubit.createIncentiveRule(
-                                    IncentiveRuleModel(
-                                      id: 0,
-                                      workspaceId: 1,
-                                      name: ruleNameCtrl.text.trim(),
-                                      ruleType: ruleType,
-                                      thresholdAmount: double.tryParse(thresholdCtrl.text) ?? 0.0,
-                                      rewardRate: double.tryParse(rewardRateCtrl.text) ?? 2.0,
-                                      isActive: true,
-                                    ),
-                                  );
-                                  Navigator.pop(dialogCtx);
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('Cancel')),
+                AppButton.primary(
+                  label: existing == null ? 'Save Rule' : 'Update Rule',
+                  onPressed: () {
+                    final rate = double.tryParse(rateCtrl.text.trim()) ?? 0.0;
+                    if (selectedProductId == null || rate <= 0) return;
+                    final prod = products.where((p) => p.id == selectedProductId).firstOrNull;
+                    final generatedName = nameCtrl.text.trim().isNotEmpty
+                        ? nameCtrl.text.trim()
+                        : '${prod?.name ?? "Product"} • ${rate.toStringAsFixed(2)}%';
+                    final model = IncentiveRuleModel(
+                      id: existing?.id ?? 0,
+                      workspaceId: 1,
+                      name: generatedName,
+                      ruleType: ruleType,
+                      thresholdAmount: 0.0,
+                      rewardRate: rate,
+                      targetProductId: selectedProductId,
+                      employeeId: selectedEmployeeId,
+                      isActive: isActive,
+                    );
+                    if (existing == null) {
+                      cubit.createIncentiveRule(model);
+                    } else {
+                      cubit.updateIncentiveRule(model);
+                    }
+                    Navigator.pop(dialogCtx);
+                  },
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openTargetOrRuleDialog(BuildContext context, EmployeesState state) {
+    final cubit = context.read<EmployeesCubit>();
+    int? selectedEmpId = state.employees.firstOrNull?.id;
+    final targetRevCtrl = TextEditingController(text: '100000');
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          title: const Text('Assign Sales Target'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  value: selectedEmpId,
+                  decoration: const InputDecoration(labelText: 'Nursery Staff', border: OutlineInputBorder()),
+                  items: state.employees.map((e) {
+                    return DropdownMenuItem(value: e.id, child: Text('${e.name} (${e.employeeCode})'));
+                  }).toList(),
+                  onChanged: (v) => selectedEmpId = v,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AmountField(controller: targetRevCtrl, label: 'Target Revenue (₹) *'),
+              ],
             ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('Close')),
-            ],
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('Cancel')),
+            AppButton.primary(
+              label: 'Save Target',
+              onPressed: () {
+                if (selectedEmpId != null) {
+                  cubit.saveSalesTarget(
+                    SalesTargetModel(
+                      id: 0,
+                      workspaceId: 1,
+                      employeeId: selectedEmpId!,
+                      targetType: 'revenue',
+                      targetAmount: double.tryParse(targetRevCtrl.text) ?? 100000.0,
+                      currentAmount: 0.0,
+                      startDate: DateTime(state.selectedYear, state.selectedMonth, 1),
+                      endDate: DateTime(state.selectedYear, state.selectedMonth + 1, 0, 23, 59, 59),
+                      status: 'in_progress',
+                    ),
+                  );
+                }
+                Navigator.pop(dialogCtx);
+              },
+            ),
+          ],
         );
       },
     );

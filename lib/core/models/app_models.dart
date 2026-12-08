@@ -80,18 +80,14 @@ extension SaleStatusX on SaleStatus {
 }
 
 extension UserRoleX on UserRole {
+  static const List<UserRole> selectableRoles = [UserRole.admin, UserRole.cashier];
+
   String get value {
     switch (this) {
       case UserRole.admin:
         return 'admin';
-      case UserRole.manager:
-        return 'manager';
-      case UserRole.cashier:
+      default:
         return 'cashier';
-      case UserRole.fieldOfficer:
-        return 'field_officer';
-      case UserRole.agronomist:
-        return 'agronomist';
     }
   }
 
@@ -99,23 +95,14 @@ extension UserRoleX on UserRole {
     switch (this) {
       case UserRole.admin:
         return 'Admin';
-      case UserRole.manager:
-        return 'Manager';
-      case UserRole.cashier:
-        return 'Cashier';
-      case UserRole.fieldOfficer:
-        return 'Field Officer';
-      case UserRole.agronomist:
-        return 'Agronomist';
+      default:
+        return 'Nursery Employee';
     }
   }
 
   static UserRole fromValue(String value) {
-    if (value == 'field_officer' || value == 'fieldOfficer') return UserRole.fieldOfficer;
-    return UserRole.values.firstWhere(
-      (role) => role.value == value || role.name == value,
-      orElse: () => UserRole.cashier,
-    );
+    if (value == 'admin') return UserRole.admin;
+    return UserRole.cashier;
   }
 }
 
@@ -1978,6 +1965,7 @@ class IncentiveRuleModel extends Equatable {
     required this.rewardRate,
     this.targetProductId,
     this.targetCategoryId,
+    this.employeeId,
     this.isActive = true,
   });
 
@@ -1989,6 +1977,7 @@ class IncentiveRuleModel extends Equatable {
   final double rewardRate;
   final int? targetProductId;
   final int? targetCategoryId;
+  final int? employeeId;
   final bool isActive;
 
   @override
@@ -2001,6 +1990,7 @@ class IncentiveRuleModel extends Equatable {
         rewardRate,
         targetProductId,
         targetCategoryId,
+        employeeId,
         isActive,
       ];
 }
@@ -2384,7 +2374,11 @@ enum PermissionModule {
   products,
   inventory,
   purchases,
+  quotations,
+  deliveries,
   parties,
+  plots,
+  crm,
   financials,
   employees,
   attendance,
@@ -2394,6 +2388,10 @@ enum PermissionModule {
 }
 
 extension PermissionModuleX on PermissionModule {
+  String get value {
+    return name;
+  }
+
   String get displayName {
     switch (this) {
       case PermissionModule.dashboard:
@@ -2406,8 +2404,16 @@ extension PermissionModuleX on PermissionModule {
         return 'Stock & Inventory';
       case PermissionModule.purchases:
         return 'Purchase Management';
+      case PermissionModule.quotations:
+        return 'Quotations';
+      case PermissionModule.deliveries:
+        return 'Deliveries & Logistics';
       case PermissionModule.parties:
         return 'Parties & Suppliers';
+      case PermissionModule.plots:
+        return 'Plots & Bookings';
+      case PermissionModule.crm:
+        return 'CRM & Site Visits';
       case PermissionModule.financials:
         return 'Financials & Accounts';
       case PermissionModule.employees:
@@ -2422,6 +2428,13 @@ extension PermissionModuleX on PermissionModule {
         return 'Settings & Security';
     }
   }
+
+  static PermissionModule? fromValue(String raw) {
+    for (final m in PermissionModule.values) {
+      if (m.name == raw) return m;
+    }
+    return null;
+  }
 }
 
 enum PermissionAction {
@@ -2435,64 +2448,85 @@ enum PermissionAction {
 }
 
 class PermissionMatrix {
+  static final Map<String, Map<PermissionAction, bool>> _dbOverrides = {};
+
+  static String _key(UserRole role, PermissionModule module) => '${role.value}:${module.name}';
+
+  /// Apply DB-synced permission rows from Supabase `role_permissions`
+  static void applyOverrides(List<Map<String, dynamic>> rows) {
+    _dbOverrides.clear();
+    for (final row in rows) {
+      final roleRaw = row['role']?.toString() ?? '';
+      final moduleRaw = row['module']?.toString() ?? '';
+      final role = UserRoleX.fromValue(roleRaw);
+      final module = PermissionModuleX.fromValue(moduleRaw);
+      if (module == null) continue;
+      _dbOverrides[_key(role, module)] = {
+        PermissionAction.view: row['can_view'] == true,
+        PermissionAction.create: row['can_create'] == true,
+        PermissionAction.edit: row['can_edit'] == true,
+        PermissionAction.delete: row['can_delete'] == true,
+        PermissionAction.approve: row['can_approve'] == true,
+        PermissionAction.export: row['can_export'] == true,
+        PermissionAction.manageSettings: row['can_manage_settings'] == true,
+      };
+    }
+  }
+
   static bool can(UserRole role, PermissionModule module, PermissionAction action) {
     // Admin has superuser access to all modules and actions
     if (role == UserRole.admin) return true;
 
-    switch (role) {
-      case UserRole.manager:
-        if (action == PermissionAction.manageSettings) return false;
-        if (action == PermissionAction.delete && (module == PermissionModule.employees || module == PermissionModule.financials)) {
-          return false;
-        }
-        if (module == PermissionModule.settings && action != PermissionAction.view) return false;
-        return true;
+    final override = _dbOverrides[_key(UserRole.cashier, module)];
+    if (override != null && override.containsKey(action)) {
+      return override[action]!;
+    }
 
-      case UserRole.cashier:
-        switch (module) {
-          case PermissionModule.pos:
-            return action == PermissionAction.view || action == PermissionAction.create || action == PermissionAction.export;
-          case PermissionModule.products:
-          case PermissionModule.inventory:
-          case PermissionModule.parties:
-            return action == PermissionAction.view || action == PermissionAction.create;
-          case PermissionModule.attendance:
-            return action == PermissionAction.view || action == PermissionAction.create;
-          case PermissionModule.dashboard:
-          case PermissionModule.reports:
-            return action == PermissionAction.view;
-          default:
-            return false;
-        }
-
-      case UserRole.fieldOfficer:
-        switch (module) {
-          case PermissionModule.dashboard:
-          case PermissionModule.products:
-            return action == PermissionAction.view;
-          case PermissionModule.parties:
-            return action == PermissionAction.view || action == PermissionAction.create || action == PermissionAction.edit;
-          case PermissionModule.attendance:
-            return action == PermissionAction.view || action == PermissionAction.create;
-          default:
-            return false;
-        }
-
-      case UserRole.agronomist:
-        switch (module) {
-          case PermissionModule.dashboard:
-          case PermissionModule.products:
-          case PermissionModule.parties:
-            return action == PermissionAction.view;
-          case PermissionModule.attendance:
-            return action == PermissionAction.view || action == PermissionAction.create;
-          default:
-            return false;
-        }
-
+    // All non-admin staff are Nursery Employees with uniform essential access
+    switch (module) {
+      case PermissionModule.dashboard:
+      case PermissionModule.products:
+      case PermissionModule.payroll:
+        return action == PermissionAction.view;
+      case PermissionModule.pos:
+      case PermissionModule.quotations:
+        return action == PermissionAction.view ||
+            action == PermissionAction.create ||
+            action == PermissionAction.export;
+      case PermissionModule.parties:
+      case PermissionModule.attendance:
+        return action == PermissionAction.view || action == PermissionAction.create;
       default:
         return false;
     }
+  }
+
+  static bool canAccessRoute(UserRole role, String path) {
+    if (role == UserRole.admin) return true;
+    if (path == '/home' || path.startsWith('/home/')) return can(role, PermissionModule.dashboard, PermissionAction.view);
+    if (path == '/pos' || path.startsWith('/pos/')) return can(role, PermissionModule.pos, PermissionAction.view);
+    if (path == '/products' || path.startsWith('/products/')) return can(role, PermissionModule.products, PermissionAction.view);
+    if (path == '/inventory' || path.startsWith('/inventory/')) return can(role, PermissionModule.inventory, PermissionAction.view);
+    if (path == '/purchases' || path.startsWith('/purchases/')) return can(role, PermissionModule.purchases, PermissionAction.view);
+    if (path == '/quotations' || path.startsWith('/quotations/')) return can(role, PermissionModule.quotations, PermissionAction.view);
+    if (path == '/deliveries' || path.startsWith('/deliveries/')) return can(role, PermissionModule.deliveries, PermissionAction.view);
+    if (path == '/parties' || path.startsWith('/parties/')) return can(role, PermissionModule.parties, PermissionAction.view);
+    if (path == '/plots' || path.startsWith('/plots/') || path == '/bookings' || path.startsWith('/bookings/')) {
+      return can(role, PermissionModule.plots, PermissionAction.view);
+    }
+    if (path == '/crm' || path.startsWith('/crm/')) return can(role, PermissionModule.crm, PermissionAction.view);
+    if (path == '/financials' || path.startsWith('/financials/')) return can(role, PermissionModule.financials, PermissionAction.view);
+    if (path == '/employees' || path.startsWith('/employees/')) return can(role, PermissionModule.employees, PermissionAction.view);
+    if (path == '/attendance' || path.startsWith('/attendance/')) return can(role, PermissionModule.attendance, PermissionAction.view);
+    if (path == '/employee-payouts' || path.startsWith('/employee-payouts/')) return can(role, PermissionModule.payroll, PermissionAction.view);
+    if (path == '/billed-invoices' || path.startsWith('/billed-invoices/') || path.startsWith('/reports/invoice/')) {
+      return can(role, PermissionModule.pos, PermissionAction.view) || can(role, PermissionModule.reports, PermissionAction.view);
+    }
+    if (path == '/reports' || path.startsWith('/reports/')) {
+      return can(role, PermissionModule.reports, PermissionAction.view);
+    }
+    if (path == '/settings' || path.startsWith('/settings/')) return can(role, PermissionModule.settings, PermissionAction.view);
+    return false;
   }
 }
 

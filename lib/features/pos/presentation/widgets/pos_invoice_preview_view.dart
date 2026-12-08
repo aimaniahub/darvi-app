@@ -3,8 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
+import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/models/app_models.dart';
 import '../../../../core/services/thermal_printer_service.dart';
+import '../../../../core/services/whatsapp_share_service.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../cubit/pos_cubit.dart';
 import 'pos_thermal_receipt_preview.dart';
@@ -111,15 +114,16 @@ class PosInvoicePreviewView extends StatelessWidget {
         child: Column(
           children: [
             // Preview format toggle tabs
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: 6,
               children: [
                 ChoiceChip(
-                  label: const Text('58mm Thermal Receipt (SSEZNIK2POS)'),
+                  label: const Text('58mm Thermal Receipt'),
                   selected: state.previewType == ReceiptPreviewType.thermal58mm,
                   onSelected: (_) => cubit.setPreviewType(ReceiptPreviewType.thermal58mm),
                 ),
-                const SizedBox(width: AppSpacing.sm),
                 ChoiceChip(
                   label: const Text('A4 Tax Invoice (PDF)'),
                   selected: state.previewType == ReceiptPreviewType.a4Pdf,
@@ -129,10 +133,24 @@ class PosInvoicePreviewView extends StatelessWidget {
             ),
             const Divider(height: 24),
             if (saleDetail != null)
-              PosThermalReceiptPreview(
-                saleDetail: saleDetail,
-                cashierName: state.cashierName,
-                customerName: state.selectedCustomer?.name,
+              FutureBuilder<BusinessProfileModel>(
+                future: AppScope.of(context).settingsRepository.getBusinessProfile(),
+                builder: (context, snap) {
+                  final profile = snap.data;
+                  return PosThermalReceiptPreview(
+                    saleDetail: saleDetail,
+                    cashierName: state.cashierName,
+                    customerName: (state.lastCustomerName ?? state.selectedCustomer?.name),
+                    customerPhone: (state.lastCustomerPhone ?? state.selectedCustomer?.phone),
+                    customerAddress: (state.lastCustomerAddress ?? state.selectedCustomer?.address),
+                    logoPath: profile?.logoPath,
+                    storeName: profile?.businessName ?? 'DARVI GROUP AGRI TECH',
+                    address: profile?.address ?? '#2 Totad Bldg, Gokul Rd, Hubli 580030',
+                    gstin: profile?.gstin ?? '29BKZPA0053M1ZQ',
+                    phone: profile?.phone ?? '9986890777',
+                    footerText: profile?.invoiceFooter,
+                  );
+                },
               )
             else
               Container(
@@ -433,6 +451,27 @@ class PosInvoicePreviewView extends StatelessWidget {
               ],
             ),
 
+            const SizedBox(height: AppSpacing.sm),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF1B5E20),
+                  minimumSize: const Size(0, 44),
+                ),
+                icon: const Icon(TablerIcons.brandWhatsapp, size: 18),
+                label: const Text('Share Receipt to Customer (WhatsApp A4)'),
+                onPressed: state.lastSaleDetail == null
+                    ? null
+                    : () => WhatsAppShareService.showShareCustomerReceiptDialog(
+                          context,
+                          saleDetail: state.lastSaleDetail!,
+                          initialCustomerName: state.selectedCustomer?.name,
+                          initialCustomerPhone: state.selectedCustomer?.phone,
+                        ),
+              ),
+            ),
+
             if (state.receiptProcessing) ...[
               const SizedBox(height: AppSpacing.md),
               const LinearProgressIndicator(),
@@ -463,8 +502,8 @@ class PosInvoicePreviewView extends StatelessWidget {
           children: [
             OutlinedButton.icon(
               icon: const Icon(TablerIcons.history),
-              label: const Text('View All Invoices'),
-              onPressed: () => context.go('/reports'),
+              label: const Text('Sales History'),
+              onPressed: () => context.go('/billed-invoices'),
             ),
             const Spacer(),
             ElevatedButton.icon(

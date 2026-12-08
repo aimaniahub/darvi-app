@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +8,7 @@ import '../core/services/barcode_scanner_service_impl.dart';
 import '../core/services/file_export_service.dart';
 import '../core/services/receipt_pdf_service.dart';
 import '../core/services/stub_services.dart';
+import '../core/services/supabase_sync_service.dart';
 import '../core/state/app_cubit.dart';
 import '../data/local/db/app_database.dart';
 import '../data/local/seed/seed_data.dart';
@@ -211,7 +213,8 @@ class AppDependencies {
     final fileExportService = FileExportService();
     final printerService = StubPrinterService();
     final receiptPdfService = ReceiptPdfService(printerService: printerService);
-    final syncService = FakeSyncService();
+    final syncService = SupabaseSyncService(database: db);
+    unawaited(syncService.hydrateAndStartRealtime());
 
     final appCubit = AppCubit(
       authRepository: authRepository,

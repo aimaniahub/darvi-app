@@ -88,7 +88,11 @@ class _ProductsViewState extends State<_ProductsView> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final appState = context.watch<AppCubit>().state;
-    final isAdmin = appState.session?.role == UserRole.admin;
+    final isAdmin = PermissionMatrix.can(
+      appState.session?.role ?? UserRole.cashier,
+      PermissionModule.products,
+      PermissionAction.edit,
+    );
     final currency = appState.settings.currency;
 
     return BlocConsumer<ProductsCubit, ProductsState>(

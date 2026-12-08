@@ -4,6 +4,7 @@ import 'package:qr/qr.dart';
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/employee_request_model.dart';
+import '../../../../core/services/esc_pos_generator.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
@@ -54,34 +55,256 @@ class _EmployeeRequestsPageState extends State<EmployeeRequestsPage> {
   Future<void> _printApprovedBill(EmployeeRequestModel req) async {
     if (req.saleId == null) return;
     final deps = AppScope.of(context);
-    try {
-      final detail = await deps.salesRepository.getInvoiceDetail(req.saleId!);
-      if (detail == null) return;
-      final settings = await deps.settingsRepository.getSettings();
-      await deps.receiptPdfService.printThermalViaSystemSpooler(
-        sale: detail.sale,
-        items: detail.items,
-        storeName: settings.storeName.isNotEmpty ? settings.storeName : 'Darvi Group Agri Tech',
-        header: settings.receiptHeader,
-        footer: settings.receiptFooter,
-        currency: settings.currency,
-        paperWidth: ReceiptPaperWidth.mm58,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Sent ${detail.sale.invoiceNo} for ${req.customerName} to printer'),
-            backgroundColor: AppColors.success,
-          ),
+    final detail = await deps.salesRepository.getInvoiceDetail(req.saleId!);
+    if (detail == null || !mounted) return;
+    final settings = await deps.settingsRepository.getSettings();
+    final thermal = deps.receiptPdfService.thermalPrinterService;
+
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        List<BluetoothDeviceInfo> devices = [];
+        bool scanning = true;
+        bool printing = false;
+        String? statusMsg;
+        bool initialized = false;
+
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            Future<void> scanDevices() async {
+              setDlgState(() {
+                scanning = true;
+                statusMsg = null;
+              });
+              final found = await thermal.getPairedDevices();
+              if (ctx.mounted) {
+                setDlgState(() {
+                  devices = found;
+                  scanning = false;
+                  if (found.isEmpty) {
+                    statusMsg = thermal.errorMessage ??
+                        'No paired Bluetooth printers found. Turn ON Bluetooth and pair your 58mm printer.';
+                  }
+                });
+              }
+            }
+
+            if (!initialized) {
+              initialized = true;
+              Future.microtask(scanDevices);
+            }
+
+            Future<void> printToDevice(BluetoothDeviceInfo dev) async {
+              setDlgState(() {
+                printing = true;
+                statusMsg = 'Connecting to ${dev.name}...';
+              });
+              final connected = await thermal.connect(dev.address);
+              if (!connected) {
+                if (ctx.mounted) {
+                  setDlgState(() {
+                    printing = false;
+                    statusMsg = thermal.errorMessage ?? 'Could not connect to ${dev.name}';
+                  });
+                }
+                return;
+              }
+              setDlgState(() => statusMsg = 'Printing 58mm receipt...');
+              final bytes = EscPosGenerator.buildDarviReceipt(
+                sale: detail.sale,
+                items: detail.items,
+                customerName: req.customerName,
+                businessName: settings.storeName.isNotEmpty ? settings.storeName : 'Darvi Group Agri Tech',
+                gstin: '29BKZPA0053M1ZQ',
+                address: settings.receiptHeader.isNotEmpty
+                    ? settings.receiptHeader
+                    : '#2 Totad Building, Arjun Vihar, Gokul Road, Hubli 580030',
+                phone: '9986890777',
+                receiptSlogan: 'Improving Agriculture, Improving lives.',
+                receiptTerms: settings.receiptFooter.isNotEmpty
+                    ? settings.receiptFooter
+                    : 'Goods once sold will not be taken back.',
+                cgst: detail.sale.cgstTotal,
+                sgst: detail.sale.sgstTotal,
+                igst: detail.sale.igstTotal,
+                roundOff: detail.sale.roundOff,
+                width: EscPosGenerator.columns58mm,
+              );
+              final ok = await thermal.sendBytes(bytes);
+              if (ctx.mounted) {
+                setDlgState(() => printing = false);
+                if (ok) {
+                  Navigator.of(dialogCtx).pop();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Printed ${detail.sale.invoiceNo} on ${dev.name} (58mm)'),
+                        backgroundColor: AppColors.success,
+                      ),
+                    );
+                  }
+                } else {
+                  setDlgState(() {
+                    statusMsg = thermal.errorMessage ?? 'Failed to send print data';
+                  });
+                }
+              }
+            }
+
+            return AlertDialog(
+              title: const Row(
+                children: [
+                  Icon(DarviIcons.printer, color: AppColors.primary),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Bluetooth Print (58mm)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 360,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryContainer.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${detail.sale.invoiceNo} • ${req.customerName}',
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                ),
+                                const Text(
+                                  'Paper: 58mm Thermal (32 columns)',
+                                  style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(DarviIcons.refresh, size: 18),
+                            tooltip: 'Scan Bluetooth Devices',
+                            onPressed: scanning || printing ? null : scanDevices,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (scanning)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: DarviLoadingState(message: 'Scanning paired Bluetooth printers...'),
+                      )
+                    else if (devices.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          statusMsg ?? 'No paired Bluetooth printers found. Enable Bluetooth & pair printer.',
+                          style: const TextStyle(fontSize: 12.5, color: AppColors.error),
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    else ...[
+                      const Text(
+                        'Select Bluetooth Printer:',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                      ),
+                      const SizedBox(height: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 200),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: devices.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 6),
+                          itemBuilder: (_, idx) {
+                            final dev = devices[idx];
+                            final isConn = thermal.connectedAddress == dev.address &&
+                                thermal.status == BluetoothPrinterStatus.connected;
+                            return ListTile(
+                              dense: true,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                side: BorderSide(color: isConn ? AppColors.primary : AppColors.border),
+                              ),
+                              leading: Icon(
+                                DarviIcons.printer,
+                                color: isConn ? AppColors.success : AppColors.primary,
+                              ),
+                              title: Text(dev.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                              subtitle: Text(dev.address, style: const TextStyle(fontSize: 11)),
+                              trailing: FilledButton(
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  minimumSize: const Size(0, 34),
+                                ),
+                                onPressed: printing ? null : () => printToDevice(dev),
+                                child: const Text('Print', style: TextStyle(fontSize: 12)),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                    if (statusMsg != null && devices.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        statusMsg!,
+                        style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w600),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                    if (printing) ...[
+                      const SizedBox(height: 8),
+                      const LinearProgressIndicator(),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: printing
+                      ? null
+                      : () async {
+                          Navigator.of(dialogCtx).pop();
+                          await deps.receiptPdfService.printThermalViaSystemSpooler(
+                            sale: detail.sale,
+                            items: detail.items,
+                            storeName: settings.storeName.isNotEmpty
+                                ? settings.storeName
+                                : 'Darvi Group Agri Tech',
+                            header: settings.receiptHeader,
+                            footer: settings.receiptFooter,
+                            currency: settings.currency,
+                            paperWidth: ReceiptPaperWidth.mm58,
+                          );
+                        },
+                  child: const Text('System Print (PDF)'),
+                ),
+                TextButton(
+                  onPressed: printing ? null : () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
         );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Print failed: $e'), backgroundColor: AppColors.error),
-        );
-      }
-    }
+      },
+    );
   }
 
   Future<void> _showQrDialog(EmployeeRequestModel req) async {

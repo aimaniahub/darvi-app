@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,16 +9,15 @@ import 'package:mini_pos_inventory/core/state/app_cubit.dart';
 import 'package:mini_pos_inventory/data/local/db/app_database.dart';
 import 'package:mini_pos_inventory/data/local/seed/seed_data.dart';
 import 'package:mini_pos_inventory/data/repositories/local_auth_repository.dart';
-import 'package:mini_pos_inventory/data/repositories/local_employee_request_repository.dart';
+import 'package:mini_pos_inventory/data/repositories/local_employee_repository.dart';
 import 'package:mini_pos_inventory/data/repositories/local_ledger_repository.dart';
 import 'package:mini_pos_inventory/data/repositories/local_product_repository.dart';
-import 'package:mini_pos_inventory/data/repositories/local_quotation_repository.dart';
 import 'package:mini_pos_inventory/data/repositories/local_sales_repository.dart';
 import 'package:mini_pos_inventory/data/repositories/local_settings_repository.dart';
 import 'package:mini_pos_inventory/features/shell/presentation/pages/app_shell_page.dart';
 
 void main() {
-  test('Employee PIN 1234 logs in as cashier (not admin), Admin password logs in as admin', () async {
+  test('Nursery PIN 1234 logs in as cashier (not admin), Admin password logs in as admin', () async {
     final db = AppDatabase(NativeDatabase.memory());
     await SeedData(db).ensureSeeded();
     final authRepo = LocalAuthRepository(db);
@@ -25,7 +25,19 @@ void main() {
     final empRole = await authRepo.loginWithPin('1234');
     expect(empRole, UserRole.cashier);
 
-    final empRole2 = await authRepo.loginWithPin('1111');
+    await db.into(db.employees).insert(
+          EmployeesCompanion.insert(
+            workspaceId: 1,
+            employeeCode: 'NUR-TEST',
+            name: 'Nursery Staff',
+            phone: '9986890777',
+            role: 'cashier',
+            designation: 'Nursery Staff',
+            department: const Value('Nursery'),
+            loginPin: '5678',
+          ),
+        );
+    final empRole2 = await authRepo.loginWithPin('5678');
     expect(empRole2, UserRole.cashier);
 
     final adminRole = await authRepo.loginAsAdmin('admin123');
@@ -34,61 +46,88 @@ void main() {
     await db.close();
   });
 
-  test('Employee bill request -> Admin approve -> Sale created & status approved', () async {
+  test('Per-product 2.4% incentive rule auto-credits Nursery staff on direct POS sale', () async {
     final db = AppDatabase(NativeDatabase.memory());
     await SeedData(db).ensureSeeded();
     final ledgerRepo = LocalLedgerRepository(db);
     final salesRepo = LocalSalesRepository(db, ledgerRepo);
-    final quotationRepo = LocalQuotationRepository(db, ledgerRepo);
+    final empRepo = LocalEmployeeRepository(db, ledgerRepo);
     final productRepo = LocalProductRepository(db);
-    final reqRepo = LocalEmployeeRequestRepository(db, salesRepo, quotationRepo);
 
-    final products = await productRepo.getProducts();
-    expect(products.isNotEmpty, true);
-    final p = products.first;
+    final empId = await db.into(db.employees).insert(
+          EmployeesCompanion.insert(
+            workspaceId: 1,
+            employeeCode: 'NUR001',
+            name: 'Hubli Nursery 1',
+            phone: '9986890777',
+            role: 'cashier',
+            designation: 'Nursery Staff',
+            department: const Value('Nursery'),
+            loginPin: '1234',
+          ),
+        );
+
+    final catId = await db.into(db.categories).insert(
+          CategoriesCompanion.insert(
+            name: 'Saplings',
+          ),
+        );
+    final prodId = await db.into(db.products).insert(
+          ProductsCompanion.insert(
+            categoryId: Value(catId),
+            name: 'Sandalwood Sapling',
+            sku: 'SND-001',
+            cost: 500.0,
+            price: 1000.0,
+            stockQty: 50,
+          ),
+        );
+
+    await empRepo.createIncentiveRule(
+      IncentiveRuleModel(
+        id: 0,
+        workspaceId: 1,
+        name: 'Sandalwood Sapling 2.4% Nursery Incentive',
+        ruleType: 'percentage_revenue',
+        rewardRate: 2.4,
+        targetProductId: prodId,
+        employeeId: empId,
+        isActive: true,
+      ),
+    );
 
     final cart = [
       CartItem(
-        productId: p.id,
-        name: p.name,
-        sku: p.sku,
-        cost: p.cost,
-        price: p.price,
-        qty: 1,
+        productId: prodId,
+        name: 'Sandalwood Sapling',
+        sku: 'SND-001',
+        cost: 500.0,
+        price: 1000.0,
+        qty: 2,
       ),
     ];
 
-    final reqId = await reqRepo.submitBillRequest(
-      employeeName: 'Employee',
-      customerName: 'Ramesh Farmer',
-      checkoutInput: SaleCheckoutInput(
+    final result = await salesRepo.checkout(
+      SaleCheckoutInput(
         items: cart,
-        paid: p.price,
+        paid: 2000.0,
         paymentMethod: PaymentMethod.cash,
+        employeeId: empId,
+        cashierName: 'Hubli Nursery 1',
       ),
-      cartItems: cart,
-      subtotal: p.price,
-      discountTotal: 0,
-      taxTotal: 0,
-      totalAmount: p.price,
     );
 
-    final pending = await reqRepo.getRequests(statusFilter: 'pending');
-    expect(pending.length, 1);
-    expect(pending.first.id, reqId);
-    expect(pending.first.customerName, 'Ramesh Farmer');
-
-    await reqRepo.approveRequest(pending.first, adminNote: 'Approved for billing');
-
-    final approved = await reqRepo.getRequests(statusFilter: 'approved');
-    expect(approved.length, 1);
-    expect(approved.first.adminNote, 'Approved for billing');
-    expect(approved.first.saleId, isNotNull);
+    final claims = await empRepo.getIncentiveClaims();
+    final saleClaim = claims.where((c) => c.saleId == result.saleId).firstOrNull;
+    expect(saleClaim, isNotNull);
+    expect(saleClaim!.employeeId, empId);
+    expect(saleClaim.status, 'approved');
+    expect(saleClaim.amount, closeTo(48.0, 0.01)); // 2.4% of 2000 = 48.0
 
     await db.close();
   });
 
-  testWidgets('AppShellPage hides Admin modules when logged in as Employee', (tester) async {
+  testWidgets('AppShellPage shows Nursery navigation and hides Admin modules', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     await SeedData(db).ensureSeeded();
     final appCubit = AppCubit(
@@ -109,7 +148,7 @@ void main() {
             value: appCubit,
             child: const AppShellPage(
               currentPath: '/home',
-              child: Scaffold(body: Center(child: Text('Employee Home'))),
+              child: Scaffold(body: Center(child: Text('Nursery Home'))),
             ),
           ),
         ),
@@ -117,7 +156,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Requests'), findsOneWidget);
+    expect(find.text('Payouts'), findsOneWidget);
     expect(find.text('Attendance'), findsOneWidget);
     expect(find.text('Stock'), findsNothing);
     expect(find.text('CRM'), findsNothing);
@@ -125,8 +164,9 @@ void main() {
     await tester.tap(find.text('Menu'));
     await tester.pumpAndSettle();
 
-    expect(find.text('My Requests & Billed Customers'), findsOneWidget);
+    expect(find.text('My Payouts & Incentives'), findsOneWidget);
     expect(find.text('My Attendance & Leave'), findsOneWidget);
+    expect(find.text('Billed Invoices & Analytics'), findsNothing);
     expect(find.text('Accounts & Ledger'), findsNothing);
     expect(find.text('System Settings'), findsNothing);
 

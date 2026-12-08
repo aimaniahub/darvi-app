@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 class EmployeesState extends Equatable {
@@ -249,6 +252,7 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     emit(state.copyWith(loading: true, clearError: true));
     try {
       await _employeeRepository.upsertEmployee(e);
+      unawaited(SupabaseSyncService().pushEmployee(e));
       await load();
     } on AppException catch (err) {
       emit(state.copyWith(loading: false, error: err.message));
@@ -302,7 +306,11 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     }
     emit(state.copyWith(loading: true, clearError: true));
     try {
-      await _employeeRepository.deleteEmployee(id);
+      final emp = await _employeeRepository.getEmployee(id);
+      await _employeeRepository.deleteEmployee(id, callerRole: callerRole);
+      if (emp != null) {
+        unawaited(SupabaseSyncService().deleteEmployeeRemote(emp.employeeCode));
+      }
       await load();
     } on AppException catch (err) {
       emit(state.copyWith(loading: false, error: err.message));
@@ -516,6 +524,26 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     emit(state.copyWith(loading: true, clearError: true));
     try {
       await _employeeRepository.createIncentiveRule(rule);
+      await load();
+    } catch (err) {
+      emit(state.copyWith(loading: false, error: err.toString()));
+    }
+  }
+
+  Future<void> updateIncentiveRule(IncentiveRuleModel rule) async {
+    emit(state.copyWith(loading: true, clearError: true));
+    try {
+      await _employeeRepository.updateIncentiveRule(rule);
+      await load();
+    } catch (err) {
+      emit(state.copyWith(loading: false, error: err.toString()));
+    }
+  }
+
+  Future<void> deleteIncentiveRule(int ruleId) async {
+    emit(state.copyWith(loading: true, clearError: true));
+    try {
+      await _employeeRepository.deleteIncentiveRule(ruleId);
       await load();
     } catch (err) {
       emit(state.copyWith(loading: false, error: err.toString()));

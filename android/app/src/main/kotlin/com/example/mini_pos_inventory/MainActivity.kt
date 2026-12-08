@@ -4,13 +4,17 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.io.OutputStream
 import java.util.UUID
 
@@ -186,6 +190,63 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.darvi.billing/whatsapp_share")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "sharePdfToWhatsApp") {
+                    val phoneRaw = call.argument<String>("phone") ?: ""
+                    val filePath = call.argument<String>("filePath") ?: ""
+                    val text = call.argument<String>("text") ?: ""
+                    try {
+                        val digits = phoneRaw.replace(Regex("[^0-9]"), "")
+                        val normalizedPhone = when {
+                            digits.length == 10 -> "91$digits"
+                            digits.startsWith("0") && digits.length == 11 -> "91${digits.substring(1)}"
+                            else -> digits
+                        }
+                        val file = File(filePath)
+                        if (!file.exists()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val uri = FileProvider.getUriForFile(
+                            this,
+                            "${packageName}.flutter.share_provider",
+                            file
+                        )
+                        val waPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+                        var launched = false
+                        for (pkg in waPackages) {
+                            try {
+                                packageManager.getPackageInfo(pkg, 0)
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/pdf"
+                                    setPackage(pkg)
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                    if (normalizedPhone.isNotEmpty()) {
+                                        putExtra("jid", "$normalizedPhone@s.whatsapp.net")
+                                    }
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(intent)
+                                launched = true
+                                break
+                            } catch (_: Exception) {}
+                        }
+                        if (!launched && normalizedPhone.isNotEmpty()) {
+                            val waUri = Uri.parse("https://wa.me/$normalizedPhone?text=${Uri.encode(text)}")
+                            startActivity(Intent(Intent.ACTION_VIEW, waUri))
+                            launched = true
+                        }
+                        result.success(launched)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
     }
 
     private fun disconnectSocket() {

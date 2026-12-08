@@ -164,28 +164,6 @@ class DashboardKpiGrid extends StatelessWidget {
               accentColor: const Color(0xFF0D9488),
               onTap: () => context.go('/inventory'),
             ),
-
-            // 11. Vikshha Farmland Plots
-            AppStatCard(
-              title: 'Farmland Plots',
-              value: '${kpis.availablePlots} / ${kpis.totalPlots}',
-              subtitle: '${kpis.bookedPlots} plots booked/sold',
-              icon: TablerIcons.buildingEstate,
-              accentColor: AppColors.leafAccent,
-              progress: kpis.totalPlots > 0 ? (kpis.bookedPlots / kpis.totalPlots) : 0.0,
-              targetLabel: kpis.totalPlots > 0 ? '${((kpis.bookedPlots / kpis.totalPlots) * 100).toStringAsFixed(0)}% Booked' : '0% Booked',
-              onTap: () => context.go('/plots'),
-            ),
-
-            // 12. Farmland Bookings & CRM Leads
-            AppStatCard(
-              title: 'Bookings & Leads',
-              value: '${kpis.activeBookings} Bookings',
-              subtitle: '${kpis.activeLeads} active leads',
-              icon: TablerIcons.buildingCommunity,
-              accentColor: const Color(0xFF8B5CF6),
-              onTap: () => context.go('/crm'),
-            ),
           ],
         ),
       ],

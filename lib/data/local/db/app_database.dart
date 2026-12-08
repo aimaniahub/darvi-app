@@ -1647,6 +1647,11 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(colSql);
       } catch (_) {}
     }
+
+    // 7. Per-nursery-staff product incentive rules support
+    try {
+      await customStatement('ALTER TABLE incentive_rules ADD COLUMN employee_id INTEGER;');
+    } catch (_) {}
   }
 
   /// Automatically sanitizes and repairs SQLite DateTime columns that might have been

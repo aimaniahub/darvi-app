@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import '../../domain/entities/app_entities.dart';
 
@@ -119,6 +120,8 @@ class EscPosGenerator {
     required String receiptSlogan,
     required String receiptTerms,
     String? customerName,
+    String? customerPhone,
+    String? customerAddress,
     double cgst = 0.0,
     double sgst = 0.0,
     double igst = 0.0,
@@ -126,22 +129,38 @@ class EscPosGenerator {
     int width = columns58mm,
     int feedBeforeCut = 4,
     bool safeMode = true,
+    Uint8List? logoRasterBytes,
   }) {
     final List<int> b = [];
 
     // 1. Initialise printer
     b.addAll(initPrinter);
 
-    // 2. Center-aligned Header
+    // 2. Center-aligned Logo & Header
     b.addAll(alignCenter);
+    if (logoRasterBytes != null && logoRasterBytes.isNotEmpty) {
+      b.addAll(logoRasterBytes);
+      b.add(0x0A);
+    }
     b.addAll(boldOn);
     b.addAll(doubleHeightOn);
     b.addAll(textLine(businessName));
     b.addAll(textNormal);
     b.addAll(boldOff);
 
+    // Deduplicate address lines so businessName/GSTIN/Phone are never printed twice
+    final cleanAddressLines = address
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) =>
+            l.isNotEmpty &&
+            l.toLowerCase() != businessName.trim().toLowerCase() &&
+            !l.toUpperCase().startsWith('GSTIN:') &&
+            !l.toUpperCase().startsWith('PH:'))
+        .join(', ');
+
     // Multi-line address wrapping
-    final addressLines = _wrapText(address, width);
+    final addressLines = _wrapText(cleanAddressLines, width);
     for (final line in addressLines) {
       b.addAll(textLine(line));
     }
@@ -159,6 +178,14 @@ class EscPosGenerator {
     b.addAll(textLine(formatTwoColumns('Inv: ${sale.invoiceNo}', 'Date: ${_formatDate(sale.createdAt)}', width: width)));
     if (customerName != null && customerName.isNotEmpty) {
       b.addAll(textLine('Cust: $customerName'));
+    }
+    if (customerPhone != null && customerPhone.trim().isNotEmpty) {
+      b.addAll(textLine('Ph  : ${customerPhone.trim()}'));
+    }
+    if (customerAddress != null && customerAddress.trim().isNotEmpty) {
+      for (final line in _wrapText('Addr: ${customerAddress.trim()}', width)) {
+        b.addAll(textLine(line));
+      }
     }
     b.addAll(textLine('Pay Mode: ${sale.paymentMethod.name.toUpperCase()}'));
 
@@ -230,20 +257,81 @@ class EscPosGenerator {
       }
     }
     if (receiptTerms.isNotEmpty) {
-      final termLines = _wrapText(receiptTerms, width);
-      for (final line in termLines) {
-        b.addAll(textLine(line));
+      final cleanTerms = receiptTerms
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) =>
+              l.isNotEmpty &&
+              l.toLowerCase() != receiptSlogan.trim().toLowerCase())
+          .join('\n');
+      if (cleanTerms.isNotEmpty) {
+        final termLines = _wrapText(cleanTerms, width);
+        for (final line in termLines) {
+          b.addAll(textLine(line));
+        }
       }
     }
     b.addAll(textLine('Thank You! Visit Again.'));
-    b.addAll(textLine('www.darvigroups.com'));
-    b.addAll(_qrCodeBytes('https://darvigroups.com'));
+    b.addAll(textLine('www.darvigroup.in'));
+    b.addAll(_qrCodeBytes('https://darvigroup.in'));
 
     // 7. Feed lines & Cut (Feed-before-cut technique)
     b.addAll(feedLines(feedBeforeCut));
     b.addAll(partialCut);
 
     return Uint8List.fromList(b);
+  }
+
+  /// Converts a PNG image into ESC/POS GS v 0 monochrome raster bytes for 58mm/80mm printers.
+  static Future<Uint8List?> rasterizePngForEscPos(
+    Uint8List pngBytes, {
+    int maxWidth = 192,
+  }) async {
+    try {
+      final codec = await ui.instantiateImageCodec(pngBytes, targetWidth: maxWidth);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (byteData == null) return null;
+
+      final width = image.width;
+      final height = image.height;
+      final rgba = byteData.buffer.asUint8List();
+      final widthBytes = (width + 7) ~/ 8;
+      final raster = <int>[
+        gs, 0x76, 0x30, 0x00, // GS v 0 m=0 (normal)
+        widthBytes & 0xFF,
+        (widthBytes >> 8) & 0xFF,
+        height & 0xFF,
+        (height >> 8) & 0xFF,
+      ];
+
+      for (int y = 0; y < height; y++) {
+        for (int xb = 0; xb < widthBytes; xb++) {
+          int slice = 0;
+          for (int bit = 0; bit < 8; bit++) {
+            final x = xb * 8 + bit;
+            if (x < width) {
+              final idx = (y * width + x) * 4;
+              final r = rgba[idx];
+              final g = rgba[idx + 1];
+              final bl = rgba[idx + 2];
+              final a = rgba[idx + 3];
+              // Composite over white background
+              final lum = (0.299 * r + 0.587 * g + 0.114 * bl);
+              final effectiveLum = lum * (a / 255.0) + 255.0 * (1.0 - a / 255.0);
+              if (effectiveLum < 165) {
+                slice |= (1 << (7 - bit));
+              }
+            }
+          }
+          raster.add(slice);
+        }
+      }
+      return Uint8List.fromList(raster);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Standard ESC/POS QR Code generator (GS ( k)

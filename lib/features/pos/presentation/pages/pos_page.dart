@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/state/app_cubit.dart';
 import '../../../../core/widgets/states.dart';
+import '../../../../domain/entities/app_entities.dart';
 import '../cubit/pos_cubit.dart';
 import '../widgets/pos_checkout_review_view.dart';
 import '../widgets/pos_invoice_preview_view.dart';
@@ -15,6 +17,10 @@ class PosPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
+    AuthSession? session;
+    try {
+      session = context.read<AppCubit>().state.session;
+    } catch (_) {}
     return BlocProvider(
       create: (context) => PosCubit(
         productRepository: deps.productRepository,
@@ -24,6 +30,8 @@ class PosPage extends StatelessWidget {
         accountRepository: deps.accountRepository,
         scannerService: deps.barcodeScannerService,
         receiptPdfService: deps.receiptPdfService,
+        initialEmployeeId: session?.userId,
+        initialCashierName: session?.displayName,
       )..load(),
       child: const _PosView(),
     );

@@ -656,6 +656,10 @@ abstract class EmployeeRepository {
 
   Future<int> createIncentiveRule(IncentiveRuleModel rule);
 
+  Future<void> updateIncentiveRule(IncentiveRuleModel rule);
+
+  Future<void> deleteIncentiveRule(int ruleId);
+
   Future<List<IncentiveClaimModel>> getIncentiveClaims({int workspaceId = 1, String? status});
 
   Future<void> approveIncentiveClaim(int claimId, bool approve, {UserRole? callerRole});

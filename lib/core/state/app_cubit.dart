@@ -153,5 +153,14 @@ class AppCubit extends Cubit<AppState> {
     emit(state.copyWith(settings: settings));
   }
 
-  bool get isAdmin => state.session?.role == UserRole.admin;
+  UserRole get currentRole => state.session?.role ?? UserRole.cashier;
+
+  bool get isAdmin => currentRole == UserRole.admin;
+
+  bool get isManagerOrAdmin => currentRole == UserRole.admin || currentRole == UserRole.manager;
+
+  bool can(PermissionModule module, PermissionAction action) =>
+      PermissionMatrix.can(currentRole, module, action);
+
+  bool canAccessRoute(String path) => PermissionMatrix.canAccessRoute(currentRole, path);
 }

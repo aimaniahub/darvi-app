@@ -16,28 +16,28 @@ class DarviCorporateInfo {
   static const String receiptTerms = 'Goods once sold will not be taken back or exchanged.\nNo cash payments accepted.';
 }
 
-/// Product SKU to image map
+/// Product SKU to image map (Darvi Nursery Plant Catalog)
 const _productImageUrls = <String, String>{
-  'BEV001': 'https://images.unsplash.com/photo-1629203851122-3726ecdf080e?w=300&h=300&fit=crop',
-  'BEV002': 'https://images.unsplash.com/photo-1567103472471-e7e7da177e22?w=300&h=300&fit=crop',
-  'BEV003': 'https://images.unsplash.com/photo-1600271886742-f049cd451bba?w=300&h=300&fit=crop',
-  'BEV004': 'https://images.unsplash.com/photo-1548839140-29a749e1cf4d?w=300&h=300&fit=crop',
-  'BEV005': 'https://images.unsplash.com/photo-1551024601-bec78aea704b?w=300&h=300&fit=crop',
-  'SNK001': 'https://images.unsplash.com/photo-1576675784201-0e142b423952?w=300&h=300&fit=crop',
-  'SNK002': 'https://images.unsplash.com/photo-1481391319762-47dff72954d9?w=300&h=300&fit=crop',
-  'SNK003': 'https://images.unsplash.com/photo-1574570069012-f013e2fbc0af?w=300&h=300&fit=crop',
-  'SNK004': 'https://images.unsplash.com/photo-1505686994434-e3cc5abf1330?w=300&h=300&fit=crop',
-  'SNK005': 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=300&h=300&fit=crop',
-  'DAR001': 'https://images.unsplash.com/photo-1550583724-b2692b85b150?w=300&h=300&fit=crop',
-  'DAR002': 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=300&h=300&fit=crop',
-  'DAR003': 'https://images.unsplash.com/photo-1486297678162-eb2a19b0a32d?w=300&h=300&fit=crop',
-  'DAR004': 'https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?w=300&h=300&fit=crop',
-  'DAR005': 'https://images.unsplash.com/photo-1582722872445-44dc5f7e3c8f?w=300&h=300&fit=crop',
-  'HSH001': 'https://images.unsplash.com/photo-1585512458118-c22fa20dfe17?w=300&h=300&fit=crop',
-  'HSH002': 'https://images.unsplash.com/photo-1610557892470-55d9e80c0bce?w=300&h=300&fit=crop',
-  'HSH003': 'https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?w=300&h=300&fit=crop',
-  'PRS001': 'https://images.unsplash.com/photo-1583947215259-38e31be8751f?w=300&h=300&fit=crop',
-  'PRS002': 'https://images.unsplash.com/photo-1535585209827-a15fcdbc4c2d?w=300&h=300&fit=crop',
+  'PLT-TMB-001': 'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=300&h=300&fit=crop',
+  'PLT-TMB-002': 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?w=300&h=300&fit=crop',
+  'PLT-TMB-003': 'https://images.unsplash.com/photo-1502082553048-f009c37129b9?w=300&h=300&fit=crop',
+  'PLT-TMB-004': 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=300&h=300&fit=crop',
+  'PLT-FRT-001': 'https://images.unsplash.com/photo-1553279768-865429fa0078?w=300&h=300&fit=crop',
+  'PLT-FRT-002': 'https://images.unsplash.com/photo-1536511132770-e5058c7e8c46?w=300&h=300&fit=crop',
+  'PLT-FRT-003': 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=300&h=300&fit=crop',
+  'PLT-FRT-004': 'https://images.unsplash.com/photo-1590502593747-42a996133562?w=300&h=300&fit=crop',
+  'PLT-ORN-001': 'https://images.unsplash.com/photo-1614594975525-e45190c55d0b?w=300&h=300&fit=crop',
+  'PLT-ORN-002': 'https://images.unsplash.com/photo-1614594805320-e6a5549d7f95?w=300&h=300&fit=crop',
+  'PLT-ORN-003': 'https://images.unsplash.com/photo-1593482892290-f54927ae1bb6?w=300&h=300&fit=crop',
+  'PLT-ORN-004': 'https://images.unsplash.com/photo-1545241047-6083a3684587?w=300&h=300&fit=crop',
+  'PLT-FRZ-001': 'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=300&h=300&fit=crop',
+  'PLT-FRZ-002': 'https://images.unsplash.com/photo-1464226184884-fa280b87c399?w=300&h=300&fit=crop',
+  'PLT-FRZ-003': 'https://images.unsplash.com/photo-1523348837708-15d4a09cfac2?w=300&h=300&fit=crop',
+  'PLT-FRZ-004': 'https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?w=300&h=300&fit=crop',
+  'PLT-SED-001': 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=300&h=300&fit=crop',
+  'PLT-POT-001': 'https://images.unsplash.com/photo-1558904541-efa843a96f01?w=300&h=300&fit=crop',
+  'PLT-POT-002': 'https://images.unsplash.com/photo-1485955900006-10f4d324d411?w=300&h=300&fit=crop',
+  'PLT-POT-003': 'https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?w=300&h=300&fit=crop',
 };
 
 class SeedData {
@@ -63,22 +63,19 @@ class SeedData {
     // 3. Ensure Darvi corporate app settings
     await _ensureSettings();
 
-    // 4. Ensure default staff
+    // 4. Ensure default shift templates & role employees
     await _ensureDefaultEmployees();
 
-    // 5. Ensure default users for access control
+    // 5. Ensure Admin user for darvigroup@gmail.com
     await _ensureDefaultUsers();
 
-    // 5. Ensure products and party data
-    final productCount = await db.select(db.products).get().then((rows) => rows.length);
-    if (productCount > 0) {
-      await _ensureProductImages();
-      await _ensureVikshhaProjectsAndPlots();
-      return;
-    }
-
+    // 6. Seed Plant & Nursery Categories & Products (and remove any dummy grocery items)
     await _seedCategoriesAndProducts();
+
+    // 7. Seed Customers & Suppliers
     await _seedCustomersSuppliers();
+
+    // 8. Seed Vikshha Agro Projects & Plots
     await _ensureVikshhaProjectsAndPlots();
   }
 
@@ -456,53 +453,6 @@ class SeedData {
   }
 
   Future<void> _ensureDefaultEmployees() async {
-    await db.into(db.employees).insert(
-          const EmployeesCompanion(
-            id: Value(1),
-            workspaceId: Value(1),
-            employeeCode: Value('EMP001'),
-            name: Value('Suresh Totad'),
-            phone: Value('9986890777'),
-            role: Value('admin'),
-            designation: Value('Managing Director'),
-            department: Value('Management'),
-            loginPin: Value('9988'),
-            baseSalary: Value(50000.0),
-          ),
-          mode: InsertMode.insertOrIgnore,
-        );
-    await db.into(db.employees).insert(
-          const EmployeesCompanion(
-            id: Value(2),
-            workspaceId: Value(1),
-            employeeCode: Value('EMP002'),
-            name: Value('Manjunath Patil'),
-            phone: Value('9845012345'),
-            role: Value('manager'),
-            designation: Value('Store Manager'),
-            department: Value('Operations'),
-            loginPin: Value('5544'),
-            baseSalary: Value(30000.0),
-          ),
-          mode: InsertMode.insertOrIgnore,
-        );
-    await db.into(db.employees).insert(
-          const EmployeesCompanion(
-            id: Value(3),
-            workspaceId: Value(1),
-            employeeCode: Value('EMP003'),
-            name: Value('Priya Sharma'),
-            phone: Value('9988001122'),
-            role: Value('cashier'),
-            designation: Value('Frontline Cashier'),
-            department: Value('Sales'),
-            loginPin: Value('1122'),
-            baseSalary: Value(20000.0),
-          ),
-          mode: InsertMode.insertOrIgnore,
-        );
-
-    // Ensure Default Shifts
     final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final existingShifts = await db.customSelect('SELECT COUNT(*) as count FROM shifts').getSingle();
     if ((existingShifts.data['count'] as num) == 0) {
@@ -520,29 +470,59 @@ class SeedData {
       ''', [nowSeconds]);
     }
 
-    // Ensure Default Incentive Rules
-    final existingRules = await db.customSelect('SELECT COUNT(*) as count FROM incentive_rules').getSingle();
-    if ((existingRules.data['count'] as num) == 0) {
-      await db.customStatement('''
-        INSERT INTO incentive_rules (id, workspace_id, name, rule_type, threshold_amount, reward_rate, is_active, created_at)
-        VALUES (1, 1, '5% Retail Sales Incentive', 'percentage_revenue', 25000.0, 5.0, 1, ?)
-      ''', [nowSeconds]);
-      await db.customStatement('''
-        INSERT INTO incentive_rules (id, workspace_id, name, rule_type, threshold_amount, reward_rate, is_active, created_at)
-        VALUES (2, 1, 'Super Performer Monthly Bonus', 'fixed_bonus', 100000.0, 5000.0, 1, ?)
-      ''', [nowSeconds]);
-    }
+    // Normalize any legacy complex roles to Nursery Employee ('cashier') and keep only 2 active Nursery Employees
+    await db.customStatement(
+      "UPDATE employees SET role = 'cashier', designation = 'Nursery Employee' WHERE role <> 'admin'",
+    );
+    await db.customStatement(
+      "DELETE FROM employees WHERE employee_code IN ('FLD001', 'AGR001')",
+    );
 
-    // Ensure Default Sales Targets
-    final existingTargets = await db.customSelect('SELECT COUNT(*) as count FROM sales_targets').getSingle();
-    if ((existingTargets.data['count'] as num) == 0) {
-      final now = DateTime.now();
-      final start = DateTime(now.year, now.month, 1).millisecondsSinceEpoch ~/ 1000;
-      final end = DateTime(now.year, now.month + 1, 0, 23, 59, 59).millisecondsSinceEpoch ~/ 1000;
-      await db.customStatement('''
-        INSERT INTO sales_targets (id, workspace_id, employee_id, month, year, target_revenue, target_type, target_amount, current_amount, start_date, end_date, status, created_at)
-        VALUES (1, 1, 3, ?, ?, 150000.0, 'revenue', 150000.0, 48500.0, ?, ?, 'in_progress', ?)
-      ''', [now.month, now.year, start, end, nowSeconds]);
+    final existingEmployees = await db.select(db.employees).get();
+    if (existingEmployees.isEmpty) {
+      await db.batch((batch) {
+        batch.insertAll(db.employees, [
+          EmployeesCompanion.insert(
+            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
+            employeeCode: 'ADMIN001',
+            name: 'Darvi Administrator',
+            phone: '9986890777',
+            email: const Value('darvigroup@gmail.com'),
+            role: 'admin',
+            designation: 'Administrator',
+            department: const Value('Management'),
+            loginPin: '9988',
+            baseSalary: const Value(50000.0),
+            isActive: const Value(true),
+          ),
+          EmployeesCompanion.insert(
+            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
+            employeeCode: 'CSH001',
+            name: 'Ananya Deshpande',
+            phone: '9845223344',
+            email: const Value('ananya@darvigroup.in'),
+            role: 'cashier',
+            designation: 'Nursery Employee',
+            department: const Value('Nursery'),
+            loginPin: '1234',
+            baseSalary: const Value(18000.0),
+            isActive: const Value(true),
+          ),
+          EmployeesCompanion.insert(
+            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
+            employeeCode: 'MGR001',
+            name: 'Raghavendra Kulkarni',
+            phone: '9845112233',
+            email: const Value('raghavendra@darvigroup.in'),
+            role: 'cashier',
+            designation: 'Nursery Employee',
+            department: const Value('Nursery'),
+            loginPin: '2233',
+            baseSalary: const Value(24000.0),
+            isActive: const Value(true),
+          ),
+        ], mode: InsertMode.insertOrIgnore);
+      });
     }
   }
 
@@ -551,52 +531,18 @@ class SeedData {
     if ((existingUsers.data['count'] as num) == 0) {
       final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
-      // 1. Admin: username 'admin', pin '9988', password 'admin123'
+      // Primary Admin account: darvigroup@gmail.com
       const adminSalt = 'darvi_salt_admin';
       final adminPasswordHash = HashHelper.hashCredential('admin123', adminSalt);
       final adminPinHash = HashHelper.hashCredential('9988', adminSalt);
       await db.customStatement('''
         INSERT INTO users (id, workspace_id, name, username, email, phone, role, is_active, password_hash, pin_hash, salt, created_at)
-        VALUES (1, 1, 'Darvi Administrator', 'admin', 'admin@darvigroups.com', '9986890777', 'admin', 1, ?, ?, ?, ?)
+        VALUES (1, 1, 'Darvi Administrator', 'darvigroup@gmail.com', 'darvigroup@gmail.com', '9986890777', 'admin', 1, ?, ?, ?, ?)
       ''', [adminPasswordHash, adminPinHash, adminSalt, nowSeconds]);
 
-      // 2. Manager: username 'manager', pin '2222', password 'manager123'
-      const mgrSalt = 'darvi_salt_manager';
-      final mgrPasswordHash = HashHelper.hashCredential('manager123', mgrSalt);
-      final mgrPinHash = HashHelper.hashCredential('2222', mgrSalt);
-      await db.customStatement('''
-        INSERT INTO users (id, workspace_id, name, username, email, phone, role, is_active, password_hash, pin_hash, salt, created_at)
-        VALUES (2, 1, 'Ramesh Kumar (Store Manager)', 'manager', 'ramesh@darvigroups.com', '9845112233', 'manager', 1, ?, ?, ?, ?)
-      ''', [mgrPasswordHash, mgrPinHash, mgrSalt, nowSeconds]);
-
-      // 3. Cashier: username 'cashier', pin '1111'
-      const cashierSalt = 'darvi_salt_cashier';
-      final cashierPinHash = HashHelper.hashCredential('1111', cashierSalt);
-      await db.customStatement('''
-        INSERT INTO users (id, workspace_id, name, username, email, phone, role, is_active, pin_hash, salt, created_at)
-        VALUES (3, 1, 'Sunil Patil (Senior Cashier)', 'cashier', 'sunil@darvigroups.com', '9845223344', 'cashier', 1, ?, ?, ?)
-      ''', [cashierPinHash, cashierSalt, nowSeconds]);
-
-      // 4. Field Officer: username 'field_officer', pin '3333'
-      const foSalt = 'darvi_salt_fo';
-      final foPinHash = HashHelper.hashCredential('3333', foSalt);
-      await db.customStatement('''
-        INSERT INTO users (id, workspace_id, name, username, email, phone, role, is_active, pin_hash, salt, created_at)
-        VALUES (4, 1, 'Anand Deshmukh (Field Officer)', 'field_officer', 'anand@darvigroups.com', '9845334455', 'field_officer', 1, ?, ?, ?)
-      ''', [foPinHash, foSalt, nowSeconds]);
-
-      // 5. Agronomist: username 'agronomist', pin '4444'
-      const agroSalt = 'darvi_salt_agro';
-      final agroPinHash = HashHelper.hashCredential('4444', agroSalt);
-      await db.customStatement('''
-        INSERT INTO users (id, workspace_id, name, username, email, phone, role, is_active, pin_hash, salt, created_at)
-        VALUES (5, 1, 'Dr. Priya Kulkarni (Agronomist)', 'agronomist', 'priya@darvigroups.com', '9845445566', 'agronomist', 1, ?, ?, ?)
-      ''', [agroPinHash, agroSalt, nowSeconds]);
-
-      // Seed initial activity log
       await db.customStatement('''
         INSERT INTO user_activity_logs (workspace_id, user_id, username, module, action, details, created_at)
-        VALUES (1, 1, 'admin', 'system', 'seed', 'Initial system seeding with role-based access control users', ?)
+        VALUES (1, 1, 'darvigroup@gmail.com', 'system', 'seed', 'Initialized Darvi Group Agri Tech workspace admin', ?)
       ''', [nowSeconds]);
     }
   }
@@ -655,7 +601,21 @@ class SeedData {
   }
 
   Future<void> _seedCategoriesAndProducts() async {
-    final categories = ['Beverages', 'Snacks', 'Dairy', 'Household', 'Personal Care'];
+    // Remove legacy dummy grocery products & categories if present
+    await db.customStatement(
+      "DELETE FROM products WHERE sku LIKE 'BEV%' OR sku LIKE 'SNK%' OR sku LIKE 'DAR%' OR sku LIKE 'HSH%' OR sku LIKE 'PRS%'",
+    );
+    await db.customStatement(
+      "DELETE FROM categories WHERE name IN ('Beverages', 'Snacks', 'Dairy', 'Household', 'Personal Care')",
+    );
+
+    final categories = [
+      'Timber & Agroforestry',
+      'Fruit Saplings',
+      'Ornamental & Indoor',
+      'Organic Fertilizers & Soil',
+      'Seeds & Nursery Pots',
+    ];
     final categoryIds = <String, int>{};
 
     for (final name in categories) {
@@ -673,36 +633,45 @@ class SeedData {
     }
 
     final now = DateTime.now();
+    final existingProducts = await db.select(db.products).get();
+    final existingSkus = existingProducts.map((p) => p.sku).toSet();
+
     final products = <ProductsCompanion>[
-      // Beverages (HSN 2202, 12% GST)
-      _product(name: 'Coca Cola 330ml',     sku: 'BEV001', barcode: '622300136001', categoryId: categoryIds['Beverages'],    cost: 8,   price: 12,  stockQty: 50, lowStockThreshold: 10, hsnCode: '2202', gstRate: 12.0),
-      _product(name: 'Pepsi 330ml',         sku: 'BEV002', barcode: '622300136002', categoryId: categoryIds['Beverages'],    cost: 8,   price: 12,  stockQty: 42, lowStockThreshold: 10, hsnCode: '2202', gstRate: 12.0),
-      _product(name: 'Orange Juice 1L',     sku: 'BEV003', barcode: '622300136003', categoryId: categoryIds['Beverages'],    cost: 18,  price: 25,  stockQty: 15, lowStockThreshold: 5,  hsnCode: '2202', gstRate: 12.0),
-      _product(name: 'Mineral Water 600ml', sku: 'BEV004', barcode: '622300136004', categoryId: categoryIds['Beverages'],    cost: 4,   price: 6,   stockQty: 100, lowStockThreshold: 20, hsnCode: '2201', gstRate: 18.0),
-      _product(name: 'Energy Drink',        sku: 'BEV005', barcode: '622300136005', categoryId: categoryIds['Beverages'],    cost: 22,  price: 30,  stockQty: 12, lowStockThreshold: 5,  hsnCode: '2202', gstRate: 28.0),
-      // Snacks (HSN 1905 / 2008, 12% GST)
-      _product(name: 'Potato Chips Large',  sku: 'SNK001', barcode: '622300236001', categoryId: categoryIds['Snacks'],       cost: 9,   price: 15,  stockQty: 35, lowStockThreshold: 8,  hsnCode: '2008', gstRate: 12.0),
-      _product(name: 'Chocolate Bar',       sku: 'SNK002', barcode: '622300236002', categoryId: categoryIds['Snacks'],       cost: 7,   price: 10,  stockQty: 60, lowStockThreshold: 12, hsnCode: '1806', gstRate: 18.0),
-      _product(name: 'Mixed Nuts 200g',     sku: 'SNK003', barcode: '622300236003', categoryId: categoryIds['Snacks'],       cost: 28,  price: 40,  stockQty: 9,  lowStockThreshold: 6,  hsnCode: '2008', gstRate: 12.0),
-      _product(name: 'Popcorn Salted',      sku: 'SNK004', barcode: '622300236004', categoryId: categoryIds['Snacks'],       cost: 11,  price: 18,  stockQty: 20, lowStockThreshold: 6,  hsnCode: '1905', gstRate: 12.0),
-      _product(name: 'Cookies Pack',        sku: 'SNK005', barcode: '622300236005', categoryId: categoryIds['Snacks'],       cost: 14,  price: 22,  stockQty: 28, lowStockThreshold: 7,  hsnCode: '1905', gstRate: 18.0),
-      // Dairy (HSN 0401 / 0402, 5% GST)
-      _product(name: 'Full Cream Milk 1L',  sku: 'DAR001', barcode: '622300336001', categoryId: categoryIds['Dairy'],        cost: 24,  price: 32,  stockQty: 18, lowStockThreshold: 6,  hsnCode: '0401', gstRate: 5.0),
-      _product(name: 'Yogurt Cup',          sku: 'DAR002', barcode: '622300336002', categoryId: categoryIds['Dairy'],        cost: 6,   price: 9,   stockQty: 40, lowStockThreshold: 10, hsnCode: '0403', gstRate: 5.0),
-      _product(name: 'Cheddar Cheese 250g', sku: 'DAR003', barcode: '622300336003', categoryId: categoryIds['Dairy'],        cost: 45,  price: 62,  stockQty: 7,  lowStockThreshold: 4,  hsnCode: '0406', gstRate: 12.0),
-      _product(name: 'Butter 200g',         sku: 'DAR004', barcode: '622300336004', categoryId: categoryIds['Dairy'],        cost: 36,  price: 50,  stockQty: 10, lowStockThreshold: 4,  hsnCode: '0405', gstRate: 12.0),
-      _product(name: 'Eggs Tray 30',        sku: 'DAR005', barcode: '622300336005', categoryId: categoryIds['Dairy'],        cost: 120, price: 145, stockQty: 11, lowStockThreshold: 3,  hsnCode: '0407', gstRate: 0.0, unit: 'tray'),
-      // Household (HSN 3402, 18% GST)
-      _product(name: 'Dish Soap 750ml',     sku: 'HSH001', barcode: '622300436001', categoryId: categoryIds['Household'],    cost: 22,  price: 32,  stockQty: 16, lowStockThreshold: 5,  hsnCode: '3402', gstRate: 18.0),
-      _product(name: 'Laundry Powder 1kg',  sku: 'HSH002', barcode: '622300436002', categoryId: categoryIds['Household'],    cost: 48,  price: 63,  stockQty: 14, lowStockThreshold: 5,  hsnCode: '3402', gstRate: 18.0),
-      _product(name: 'Paper Towels 2 Rolls',sku: 'HSH003', barcode: '622300436003', categoryId: categoryIds['Household'],    cost: 26,  price: 39,  stockQty: 8,  lowStockThreshold: 4,  hsnCode: '4818', gstRate: 18.0),
-      // Personal Care (HSN 3306, 18% GST)
-      _product(name: 'Toothpaste 125ml',    sku: 'PRS001', barcode: '622300536001', categoryId: categoryIds['Personal Care'],cost: 19,  price: 28,  stockQty: 25, lowStockThreshold: 6,  hsnCode: '3306', gstRate: 18.0),
-      _product(name: 'Shampoo 400ml',       sku: 'PRS002', barcode: '622300536002', categoryId: categoryIds['Personal Care'],cost: 42,  price: 58,  stockQty: 13, lowStockThreshold: 4,  hsnCode: '3305', gstRate: 18.0),
+      // Timber & Agroforestry (HSN 0602, 0% GST)
+      _product(name: 'Red Sandalwood Sapling', sku: 'PLT-TMB-001', barcode: '890600100101', categoryId: categoryIds['Timber & Agroforestry'], cost: 120, price: 220, stockQty: 150, lowStockThreshold: 20, unit: 'sapling', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'Malabar Neem Sapling', sku: 'PLT-TMB-002', barcode: '890600100102', categoryId: categoryIds['Timber & Agroforestry'], cost: 35, price: 75, stockQty: 300, lowStockThreshold: 40, unit: 'sapling', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'Burma Teak Sapling', sku: 'PLT-TMB-003', barcode: '890600100103', categoryId: categoryIds['Timber & Agroforestry'], cost: 45, price: 95, stockQty: 240, lowStockThreshold: 30, unit: 'sapling', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'African Mahogany Sapling', sku: 'PLT-TMB-004', barcode: '890600100104', categoryId: categoryIds['Timber & Agroforestry'], cost: 55, price: 120, stockQty: 180, lowStockThreshold: 25, unit: 'sapling', hsnCode: '0602', gstRate: 0.0),
+      // Fruit Saplings (HSN 0602, 0% GST)
+      _product(name: 'Kesar Mango Grafted Plant', sku: 'PLT-FRT-001', barcode: '890600100201', categoryId: categoryIds['Fruit Saplings'], cost: 90, price: 180, stockQty: 120, lowStockThreshold: 15, unit: 'plant', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'Thai Pink Guava Sapling', sku: 'PLT-FRT-002', barcode: '890600100202', categoryId: categoryIds['Fruit Saplings'], cost: 65, price: 140, stockQty: 95, lowStockThreshold: 15, unit: 'sapling', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'Tissue Culture Banana G9', sku: 'PLT-FRT-003', barcode: '890600100203', categoryId: categoryIds['Fruit Saplings'], cost: 18, price: 38, stockQty: 500, lowStockThreshold: 50, unit: 'sapling', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'Kagzi Lemon Sapling', sku: 'PLT-FRT-004', barcode: '890600100204', categoryId: categoryIds['Fruit Saplings'], cost: 50, price: 110, stockQty: 85, lowStockThreshold: 12, unit: 'sapling', hsnCode: '0602', gstRate: 0.0),
+      // Ornamental & Indoor (HSN 0602, 0% GST)
+      _product(name: 'Areca Palm (3ft Pot)', sku: 'PLT-ORN-001', barcode: '890600100301', categoryId: categoryIds['Ornamental & Indoor'], cost: 160, price: 320, stockQty: 45, lowStockThreshold: 8, unit: 'pot', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'Monstera Deliciosa', sku: 'PLT-ORN-002', barcode: '890600100302', categoryId: categoryIds['Ornamental & Indoor'], cost: 220, price: 450, stockQty: 30, lowStockThreshold: 5, unit: 'pot', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'Snake Plant (Sansevieria)', sku: 'PLT-ORN-003', barcode: '890600100303', categoryId: categoryIds['Ornamental & Indoor'], cost: 95, price: 210, stockQty: 65, lowStockThreshold: 10, unit: 'pot', hsnCode: '0602', gstRate: 0.0),
+      _product(name: 'Fiddle Leaf Fig', sku: 'PLT-ORN-004', barcode: '890600100304', categoryId: categoryIds['Ornamental & Indoor'], cost: 280, price: 550, stockQty: 22, lowStockThreshold: 5, unit: 'pot', hsnCode: '0602', gstRate: 0.0),
+      // Organic Fertilizers & Soil (HSN 3101 / 5305, 5% GST)
+      _product(name: 'Vermicompost 5kg Bag', sku: 'PLT-FRZ-001', barcode: '890600100401', categoryId: categoryIds['Organic Fertilizers & Soil'], cost: 75, price: 140, stockQty: 110, lowStockThreshold: 15, unit: 'bag', hsnCode: '3101', gstRate: 5.0),
+      _product(name: 'Neem Cake Powder 2kg', sku: 'PLT-FRZ-002', barcode: '890600100402', categoryId: categoryIds['Organic Fertilizers & Soil'], cost: 65, price: 125, stockQty: 80, lowStockThreshold: 12, unit: 'pack', hsnCode: '2306', gstRate: 5.0),
+      _product(name: 'Cocopeat Block 5kg', sku: 'PLT-FRZ-003', barcode: '890600100403', categoryId: categoryIds['Organic Fertilizers & Soil'], cost: 110, price: 210, stockQty: 70, lowStockThreshold: 10, unit: 'block', hsnCode: '5305', gstRate: 5.0),
+      _product(name: 'Panchagavya Bio-Tonic 1L', sku: 'PLT-FRZ-004', barcode: '890600100404', categoryId: categoryIds['Organic Fertilizers & Soil'], cost: 130, price: 250, stockQty: 48, lowStockThreshold: 8, unit: 'bottle', hsnCode: '3101', gstRate: 5.0),
+      // Seeds & Nursery Pots
+      _product(name: 'Hybrid Marigold Seeds 50g', sku: 'PLT-SED-001', barcode: '890600100501', categoryId: categoryIds['Seeds & Nursery Pots'], cost: 90, price: 175, stockQty: 60, lowStockThreshold: 10, unit: 'pack', hsnCode: '1209', gstRate: 0.0),
+      _product(name: 'Drip Irrigation Emitter Kit (50pc)', sku: 'PLT-POT-001', barcode: '890600100502', categoryId: categoryIds['Seeds & Nursery Pots'], cost: 190, price: 350, stockQty: 40, lowStockThreshold: 6, unit: 'kit', hsnCode: '8424', gstRate: 12.0),
+      _product(name: 'Terracotta Nursery Pot 10-inch', sku: 'PLT-POT-002', barcode: '890600100503', categoryId: categoryIds['Seeds & Nursery Pots'], cost: 70, price: 140, stockQty: 90, lowStockThreshold: 15, unit: 'piece', hsnCode: '6914', gstRate: 12.0),
+      _product(name: 'UV Grow Bag 12x12 (Pack of 10)', sku: 'PLT-POT-003', barcode: '890600100504', categoryId: categoryIds['Seeds & Nursery Pots'], cost: 110, price: 220, stockQty: 75, lowStockThreshold: 12, unit: 'pack', hsnCode: '3923', gstRate: 18.0),
     ];
 
+    final newProducts = products.where((p) => !existingSkus.contains(p.sku.value)).toList();
+    if (newProducts.isEmpty) {
+      await _ensureProductImages();
+      return;
+    }
+
     await db.batch((batch) {
-      for (final product in products) {
+      for (final product in newProducts) {
         batch.insert(db.products, product, mode: InsertMode.insertOrIgnore);
       }
     });
@@ -711,14 +680,14 @@ class SeedData {
 
     final allProducts = await db.select(db.products).get();
     await db.batch((batch) {
-      for (final product in allProducts) {
+      for (final product in allProducts.where((p) => !existingSkus.contains(p.sku))) {
         batch.insert(
           db.stockMovements,
           StockMovementsCompanion.insert(
             productId: product.id,
             type: 'add',
             qtyChange: product.stockQty,
-            reason: const Value('Initial stock seed'),
+            reason: const Value('Initial plant catalog seed'),
             createdAt: Value(now),
           ),
         );

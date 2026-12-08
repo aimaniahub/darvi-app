@@ -60,7 +60,7 @@ class _LoginPageState extends State<LoginPage> {
       listenWhen: (previous, current) => previous.isAuthenticated != current.isAuthenticated,
       listener: (context, state) {
         if (state.isAuthenticated) {
-          context.go('/pos');
+          context.go('/home');
         }
       },
       child: Scaffold(
@@ -115,13 +115,13 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           const SizedBox(height: AppSpacing.lg),
 
-                          // Segmented Selection between Employee and Admin
+                          // Segmented Selection between Nursery and Admin
                           SegmentedButton<int>(
                             segments: const [
                               ButtonSegment(
                                 value: 0,
                                 icon: Icon(DarviIcons.dialpad, size: 18),
-                                label: Text('Employee PIN'),
+                                label: Text('Nursery'),
                               ),
                               ButtonSegment(
                                 value: 1,
@@ -142,7 +142,7 @@ class _LoginPageState extends State<LoginPage> {
                                 value: _selectedEmployee,
                                 isExpanded: true,
                                 decoration: InputDecoration(
-                                  labelText: 'Select Employee',
+                                  labelText: 'Select Nursery',
                                   prefixIcon: const Icon(DarviIcons.crm, size: 20),
                                   filled: true,
                                   fillColor: Colors.white,
@@ -155,7 +155,7 @@ class _LoginPageState extends State<LoginPage> {
                                   return DropdownMenuItem<EmployeeModel>(
                                     value: emp,
                                     child: Text(
-                                      '${emp.name} (${emp.employeeCode}) • ${emp.role.toUpperCase()}',
+                                      '${emp.name} (${emp.employeeCode})',
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   );
@@ -163,9 +163,6 @@ class _LoginPageState extends State<LoginPage> {
                                 onChanged: (emp) {
                                   setState(() {
                                     _selectedEmployee = emp;
-                                    if (emp != null && emp.loginPin.isNotEmpty) {
-                                      _pinController.text = emp.loginPin;
-                                    }
                                   });
                                 },
                               ),
@@ -173,17 +170,17 @@ class _LoginPageState extends State<LoginPage> {
                             ],
                             DarviTextField(
                               controller: _pinController,
-                              label: l10n.tr('pin'),
-                              hintText: 'Enter 4-digit employee PIN',
+                              label: 'Nursery Password / PIN',
+                              hintText: 'Enter Nursery Password or PIN',
                               prefixIcon: DarviIcons.dialpad,
-                              keyboardType: TextInputType.number,
+                              keyboardType: TextInputType.visiblePassword,
                               obscureText: true,
                             ),
                             const Gap(AppSpacing.lg),
                             DarviPrimaryButton(
                               label: _selectedEmployee != null
-                                  ? 'Continue as ${_selectedEmployee!.name.split(' ').first}'
-                                  : l10n.tr('continueAsCashier'),
+                                  ? 'Continue as ${_selectedEmployee!.name}'
+                                  : 'Login to Nursery',
                               icon: DarviIcons.forward,
                               loading: state.loading,
                               onPressed: state.loading
@@ -201,6 +198,31 @@ class _LoginPageState extends State<LoginPage> {
                                     },
                             ),
                           ] else ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryContainer.withValues(alpha: 0.4),
+                                borderRadius: AppRadii.md,
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(DarviIcons.shield, size: 18, color: AppColors.primaryDark),
+                                  Gap(8),
+                                  Expanded(
+                                    child: Text(
+                                      'Admin Account: darvigroup@gmail.com',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Gap(AppSpacing.md),
                             DarviTextField(
                               controller: _adminController,
                               label: l10n.tr('adminPassword'),

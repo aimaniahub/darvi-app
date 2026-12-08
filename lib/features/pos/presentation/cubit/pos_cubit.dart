@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/esc_pos_generator.dart';
 import '../../../../core/services/receipt_pdf_service.dart';
+import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../domain/entities/app_entities.dart';
@@ -66,6 +70,7 @@ class PosState extends Equatable {
     this.receiptProcessing = false,
     this.infoMessage,
     this.cashierName = 'Cashier 1',
+    this.employeeId,
     this.notes = '',
     this.heldBills = const [],
     this.pairedPrinters = const [],
@@ -80,6 +85,12 @@ class PosState extends Equatable {
     this.isClenterConnected = false,
     this.clenterStatusMessage = 'Clenter not connected',
     this.safeModeEnabled = true,
+    this.customerNameInput = '',
+    this.customerPhoneInput = '',
+    this.customerAddressInput = '',
+    this.lastCustomerName,
+    this.lastCustomerPhone,
+    this.lastCustomerAddress,
   });
 
   final bool loading;
@@ -113,6 +124,7 @@ class PosState extends Equatable {
   final bool receiptProcessing;
   final String? infoMessage;
   final String cashierName;
+  final int? employeeId;
   final String notes;
   final List<HeldBillModel> heldBills;
   final List<BluetoothDeviceInfo> pairedPrinters;
@@ -127,6 +139,12 @@ class PosState extends Equatable {
   final bool isClenterConnected;
   final String clenterStatusMessage;
   final bool safeModeEnabled;
+  final String customerNameInput;
+  final String customerPhoneInput;
+  final String customerAddressInput;
+  final String? lastCustomerName;
+  final String? lastCustomerPhone;
+  final String? lastCustomerAddress;
 
   /// Accurate gross subtotal (Sum of Unit Price * Qty before item discounts)
   double get grossSubtotal {
@@ -261,6 +279,7 @@ class PosState extends Equatable {
     String? infoMessage,
     bool clearInfoMessage = false,
     String? cashierName,
+    int? employeeId,
     String? notes,
     List<HeldBillModel>? heldBills,
     List<BluetoothDeviceInfo>? pairedPrinters,
@@ -275,6 +294,13 @@ class PosState extends Equatable {
     bool? isClenterConnected,
     String? clenterStatusMessage,
     bool? safeModeEnabled,
+    String? customerNameInput,
+    String? customerPhoneInput,
+    String? customerAddressInput,
+    String? lastCustomerName,
+    String? lastCustomerPhone,
+    String? lastCustomerAddress,
+    bool clearLastCustomer = false,
   }) {
     return PosState(
       loading: loading ?? this.loading,
@@ -308,6 +334,7 @@ class PosState extends Equatable {
       receiptProcessing: receiptProcessing ?? this.receiptProcessing,
       infoMessage: clearInfoMessage ? null : infoMessage ?? this.infoMessage,
       cashierName: cashierName ?? this.cashierName,
+      employeeId: employeeId ?? this.employeeId,
       notes: notes ?? this.notes,
       heldBills: heldBills ?? this.heldBills,
       pairedPrinters: pairedPrinters ?? this.pairedPrinters,
@@ -322,6 +349,12 @@ class PosState extends Equatable {
       isClenterConnected: isClenterConnected ?? this.isClenterConnected,
       clenterStatusMessage: clenterStatusMessage ?? this.clenterStatusMessage,
       safeModeEnabled: safeModeEnabled ?? this.safeModeEnabled,
+      customerNameInput: customerNameInput ?? this.customerNameInput,
+      customerPhoneInput: customerPhoneInput ?? this.customerPhoneInput,
+      customerAddressInput: customerAddressInput ?? this.customerAddressInput,
+      lastCustomerName: clearLastCustomer ? null : lastCustomerName ?? this.lastCustomerName,
+      lastCustomerPhone: clearLastCustomer ? null : lastCustomerPhone ?? this.lastCustomerPhone,
+      lastCustomerAddress: clearLastCustomer ? null : lastCustomerAddress ?? this.lastCustomerAddress,
     );
   }
 
@@ -358,6 +391,7 @@ class PosState extends Equatable {
         receiptProcessing,
         infoMessage,
         cashierName,
+        employeeId,
         notes,
         heldBills,
         pairedPrinters,
@@ -372,6 +406,12 @@ class PosState extends Equatable {
         isClenterConnected,
         clenterStatusMessage,
         safeModeEnabled,
+        customerNameInput,
+        customerPhoneInput,
+        customerAddressInput,
+        lastCustomerName,
+        lastCustomerPhone,
+        lastCustomerAddress,
       ];
 }
 
@@ -385,6 +425,8 @@ class PosCubit extends Cubit<PosState> {
     required ReceiptPdfService receiptPdfService,
     AccountRepository? accountRepository,
     ThermalPrinterService? thermalPrinterService,
+    int? initialEmployeeId,
+    String? initialCashierName,
   })  : _productRepository = productRepository,
         _salesRepository = salesRepository,
         _settingsRepository = settingsRepository,
@@ -393,7 +435,10 @@ class PosCubit extends Cubit<PosState> {
         _receiptPdfService = receiptPdfService,
         _accountRepository = accountRepository,
         _thermalPrinterService = thermalPrinterService ?? ThermalPrinterService(),
-        super(const PosState());
+        super(PosState(
+          employeeId: initialEmployeeId,
+          cashierName: initialCashierName ?? 'Cashier 1',
+        ));
 
   final ProductRepository _productRepository;
   final SalesRepository _salesRepository;
@@ -403,6 +448,22 @@ class PosCubit extends Cubit<PosState> {
   final ReceiptPdfService _receiptPdfService;
   final AccountRepository? _accountRepository;
   final ThermalPrinterService _thermalPrinterService;
+  Uint8List? _cachedLogoRasterBytes;
+
+  Future<Uint8List?> _getLogoEscPosBytes() async {
+    if (_cachedLogoRasterBytes != null) return _cachedLogoRasterBytes;
+    try {
+      final data = await rootBundle.load('assets/darvi_logo.png');
+      final raster = await EscPosGenerator.rasterizePngForEscPos(
+        data.buffer.asUint8List(),
+        maxWidth: state.paperWidth == ReceiptPaperWidth.mm80 ? 240 : 184,
+      );
+      _cachedLogoRasterBytes = raster;
+      return raster;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> load() async {
     emit(state.copyWith(loading: true, clearError: true));
@@ -496,8 +557,39 @@ class PosCubit extends Cubit<PosState> {
     emit(state.copyWith(paymentReference: ref));
   }
 
+  void setCustomerNameInput(String value) {
+    emit(state.copyWith(customerNameInput: value, clearError: true));
+  }
+
+  void setCustomerPhoneInput(String value) {
+    emit(state.copyWith(customerPhoneInput: value, clearError: true));
+  }
+
+  void setCustomerAddressInput(String value) {
+    emit(state.copyWith(customerAddressInput: value, clearError: true));
+  }
+
   void selectCustomer(int? id) {
-    emit(state.copyWith(selectedCustomerId: id, clearCustomer: id == null));
+    if (id == null) {
+      emit(state.copyWith(
+        selectedCustomerId: null,
+        clearCustomer: true,
+        customerNameInput: '',
+        customerPhoneInput: '',
+        customerAddressInput: '',
+      ));
+      return;
+    }
+    final cust = state.customers.cast<CustomerModel?>().firstWhere(
+          (c) => c?.id == id,
+          orElse: () => null,
+        );
+    emit(state.copyWith(
+      selectedCustomerId: id,
+      customerNameInput: cust?.name ?? state.customerNameInput,
+      customerPhoneInput: cust?.phone ?? state.customerPhoneInput,
+      customerAddressInput: cust?.address ?? state.customerAddressInput,
+    ));
   }
 
   /// Registers a new customer without losing active cart state
@@ -910,9 +1002,46 @@ class PosCubit extends Cubit<PosState> {
       return;
     }
 
+    final custName = state.customerNameInput.trim().isNotEmpty
+        ? state.customerNameInput.trim()
+        : (state.selectedCustomer?.name ?? '').trim();
+    final custPhone = state.customerPhoneInput.trim().isNotEmpty
+        ? state.customerPhoneInput.trim()
+        : (state.selectedCustomer?.phone ?? '').trim();
+    final custAddress = state.customerAddressInput.trim().isNotEmpty
+        ? state.customerAddressInput.trim()
+        : (state.selectedCustomer?.address ?? '').trim();
+
+    if (custName.isEmpty || custPhone.isEmpty) {
+      emit(state.copyWith(error: 'Customer Name and Mobile Number are required before checkout'));
+      return;
+    }
+
     emit(state.copyWith(isCheckingOut: true, loading: true, clearError: true));
 
     try {
+      int? resolvedCustomerId = state.selectedCustomerId;
+      if (resolvedCustomerId == null) {
+        final existingByPhone = state.customers.cast<CustomerModel?>().firstWhere(
+              (c) => (c?.phone ?? '').trim() == custPhone,
+              orElse: () => null,
+            );
+        resolvedCustomerId = existingByPhone?.id;
+      }
+      resolvedCustomerId = await _partyRepository.upsertCustomer(
+        id: resolvedCustomerId,
+        name: custName,
+        phone: custPhone,
+        address: custAddress.isEmpty ? null : custAddress,
+      );
+      unawaited(
+        SupabaseSyncService().pushCustomer(
+          name: custName,
+          phone: custPhone,
+          address: custAddress.isEmpty ? null : custAddress,
+        ),
+      );
+
       final result = await _salesRepository.checkout(
         SaleCheckoutInput(
           items: state.cart,
@@ -921,8 +1050,9 @@ class PosCubit extends Cubit<PosState> {
           taxRate: state.taxRate,
           paid: state.paid,
           paymentMethod: state.paymentMethod,
-          customerId: state.selectedCustomerId,
+          customerId: resolvedCustomerId,
           cashierName: state.cashierName,
+          employeeId: state.employeeId,
           notes: state.notes,
           splitPayments: state.splitPayments.isNotEmpty ? state.splitPayments : null,
           paymentAccountId: state.selectedPaymentAccountId,
@@ -935,12 +1065,53 @@ class PosCubit extends Cubit<PosState> {
         saleDetail = await _salesRepository.getInvoiceDetail(result.saleId);
       } catch (_) {}
 
+      final receiptBuffer = StringBuffer()
+        ..writeln('DARVI GROUP AGRI TECH')
+        ..writeln('Invoice: ${result.invoiceNo}')
+        ..writeln('Cashier: ${state.cashierName}')
+        ..writeln('Customer: $custName')
+        ..writeln('Phone: $custPhone');
+      if (custAddress.isNotEmpty) {
+        receiptBuffer.writeln('Address: $custAddress');
+      }
+      receiptBuffer.writeln('--------------------------------');
+      for (final item in (saleDetail?.items ?? const <SaleItemView>[])) {
+        receiptBuffer.writeln('${item.nameSnapshot} x${item.qty}  Rs.${item.lineTotal.toStringAsFixed(2)}');
+      }
+      receiptBuffer
+        ..writeln('--------------------------------')
+        ..writeln('Total: Rs.${result.total.toStringAsFixed(2)}')
+        ..writeln('Paid (${state.paymentMethod.displayName}): Rs.${state.paid.toStringAsFixed(2)}');
+
+      unawaited(
+        SupabaseSyncService().pushSale(
+          invoiceNo: result.invoiceNo,
+          subtotal: state.subtotal,
+          discountTotal: state.orderDiscount,
+          taxTotal: state.tax,
+          total: result.total,
+          paid: state.paid,
+          paymentMethod: state.paymentMethod.value,
+          cashierName: state.cashierName,
+          employeeId: state.employeeId,
+          customerName: custName,
+          customerPhone: custPhone,
+          customerAddress: custAddress.isEmpty ? null : custAddress,
+          receiptText: receiptBuffer.toString(),
+          items: saleDetail?.items ?? const [],
+        ),
+      );
+
       emit(
         state.copyWith(
           isCheckingOut: false,
           loading: false,
           lastResult: result,
           lastSaleDetail: saleDetail,
+          selectedCustomerId: resolvedCustomerId,
+          lastCustomerName: custName,
+          lastCustomerPhone: custPhone,
+          lastCustomerAddress: custAddress.isEmpty ? null : custAddress,
           viewMode: PosViewMode.invoicePreview,
           cart: const [],
           orderDiscount: 0,
@@ -983,6 +1154,11 @@ class PosCubit extends Cubit<PosState> {
         isManualPaidOverride: false,
         isCheckingOut: false,
         splitPayments: const [],
+        clearCustomer: true,
+        customerNameInput: '',
+        customerPhoneInput: '',
+        customerAddressInput: '',
+        clearLastCustomer: true,
         clearLastResult: true,
         clearLastSaleDetail: true,
         clearError: true,
@@ -1079,13 +1255,26 @@ class PosCubit extends Cubit<PosState> {
       final header = settings.receiptHeader.isNotEmpty ? settings.receiptHeader : '#2 Totad Building, Arjun Vihar, Gokul Road, Hubli 580030';
       final footer = settings.receiptFooter.isNotEmpty ? settings.receiptFooter : 'Goods once sold will not be taken back.';
 
+      final resolvedCustName = (state.lastCustomerName ?? state.customerNameInput).trim().isNotEmpty
+          ? (state.lastCustomerName ?? state.customerNameInput).trim()
+          : state.selectedCustomer?.name;
+      final resolvedCustPhone = (state.lastCustomerPhone ?? state.customerPhoneInput).trim().isNotEmpty
+          ? (state.lastCustomerPhone ?? state.customerPhoneInput).trim()
+          : state.selectedCustomer?.phone;
+      final resolvedCustAddress = (state.lastCustomerAddress ?? state.customerAddressInput).trim().isNotEmpty
+          ? (state.lastCustomerAddress ?? state.customerAddressInput).trim()
+          : state.selectedCustomer?.address;
+
       if (state.printTransportMode == PrintTransportMode.clenterClient) {
         // Mode 1: Cleanter companion app (HTTP JSON / Socket)
         final int cols = state.paperWidth == ReceiptPaperWidth.mm80 ? 48 : 32;
+        final logoBytes = await _getLogoEscPosBytes();
         final bytes = EscPosGenerator.buildDarviReceipt(
           sale: detail.sale,
           items: detail.items,
-          customerName: state.selectedCustomer?.name,
+          customerName: resolvedCustName,
+          customerPhone: resolvedCustPhone,
+          customerAddress: resolvedCustAddress,
           businessName: storeName,
           gstin: '29BKZPA0053M1ZQ',
           address: header,
@@ -1099,6 +1288,7 @@ class PosCubit extends Cubit<PosState> {
           width: cols,
           feedBeforeCut: 4,
           safeMode: state.safeModeEnabled,
+          logoRasterBytes: logoBytes,
         );
 
         final cleanterJson = {
@@ -1113,7 +1303,11 @@ class PosCubit extends Cubit<PosState> {
             {'type': 'text', 'value': 'Invoice: ${detail.sale.invoiceNo}', 'bold': true},
             {'type': 'text', 'value': 'Date: ${detail.sale.createdAt.toString().substring(0, 16)}'},
             {'type': 'text', 'value': 'Cashier: ${state.cashierName}'},
-            {'type': 'text', 'value': 'Customer: ${state.selectedCustomer?.name ?? "Walk-in Customer"}'},
+            {'type': 'text', 'value': 'Customer: ${resolvedCustName ?? "Walk-in Customer"}'},
+            if (resolvedCustPhone != null && resolvedCustPhone.isNotEmpty)
+              {'type': 'text', 'value': 'Phone: $resolvedCustPhone'},
+            if (resolvedCustAddress != null && resolvedCustAddress.isNotEmpty)
+              {'type': 'text', 'value': 'Address: $resolvedCustAddress'},
             {'type': 'divider'},
             {'type': 'text', 'value': 'ITEM               QTY   TOTAL', 'bold': true},
             ...detail.items.map((it) {
@@ -1160,6 +1354,9 @@ class PosCubit extends Cubit<PosState> {
             header: header,
             footer: footer,
             currency: settings.currency,
+            customerName: resolvedCustName,
+            customerPhone: resolvedCustPhone,
+            customerAddress: resolvedCustAddress,
             paperWidth: state.paperWidth,
           );
           emit(state.copyWith(
@@ -1179,6 +1376,9 @@ class PosCubit extends Cubit<PosState> {
           header: header,
           footer: footer,
           currency: settings.currency,
+          customerName: resolvedCustName,
+          customerPhone: resolvedCustPhone,
+          customerAddress: resolvedCustAddress,
           paperWidth: state.paperWidth,
         );
         emit(state.copyWith(receiptProcessing: false, infoMessage: 'Print job dispatched to System Spooler'));
@@ -1297,10 +1497,22 @@ class PosCubit extends Cubit<PosState> {
     try {
       final settings = await _settingsRepository.getSettings();
       final int cols = state.paperWidth == ReceiptPaperWidth.mm80 ? 48 : 32;
+      final logoBytes = await _getLogoEscPosBytes();
+      final resolvedCustName = (state.lastCustomerName ?? state.customerNameInput).trim().isNotEmpty
+          ? (state.lastCustomerName ?? state.customerNameInput).trim()
+          : state.selectedCustomer?.name;
+      final resolvedCustPhone = (state.lastCustomerPhone ?? state.customerPhoneInput).trim().isNotEmpty
+          ? (state.lastCustomerPhone ?? state.customerPhoneInput).trim()
+          : state.selectedCustomer?.phone;
+      final resolvedCustAddress = (state.lastCustomerAddress ?? state.customerAddressInput).trim().isNotEmpty
+          ? (state.lastCustomerAddress ?? state.customerAddressInput).trim()
+          : state.selectedCustomer?.address;
       final bytes = EscPosGenerator.buildDarviReceipt(
         sale: detail.sale,
         items: detail.items,
-        customerName: state.selectedCustomer?.name,
+        customerName: resolvedCustName,
+        customerPhone: resolvedCustPhone,
+        customerAddress: resolvedCustAddress,
         businessName: 'Darvi Group Agri Tech',
         gstin: '29BKZPA0053M1ZQ',
         address: '#2 Totad Building, Arjun Vihar, Gokul Road, Hubli 580030',
@@ -1316,6 +1528,7 @@ class PosCubit extends Cubit<PosState> {
         width: cols,
         feedBeforeCut: 4,
         safeMode: state.safeModeEnabled,
+        logoRasterBytes: logoBytes,
       );
 
       final success = await _thermalPrinterService.sendBytes(bytes);
@@ -1387,13 +1600,27 @@ class PosCubit extends Cubit<PosState> {
     emit(state.copyWith(receiptProcessing: true, clearError: true));
     try {
       final settings = await _settingsRepository.getSettings();
+      final profile = await _settingsRepository.getBusinessProfile();
+      final resolvedCustName = (state.lastCustomerName ?? state.customerNameInput).trim().isNotEmpty
+          ? (state.lastCustomerName ?? state.customerNameInput).trim()
+          : state.selectedCustomer?.name;
+      final resolvedCustPhone = (state.lastCustomerPhone ?? state.customerPhoneInput).trim().isNotEmpty
+          ? (state.lastCustomerPhone ?? state.customerPhoneInput).trim()
+          : state.selectedCustomer?.phone;
+      final resolvedCustAddress = (state.lastCustomerAddress ?? state.customerAddressInput).trim().isNotEmpty
+          ? (state.lastCustomerAddress ?? state.customerAddressInput).trim()
+          : state.selectedCustomer?.address;
       final file = await _receiptPdfService.generateReceipt(
         sale: detail.sale,
         items: detail.items,
-        storeName: settings.storeName,
-        header: settings.receiptHeader,
-        footer: settings.receiptFooter,
+        storeName: profile.businessName,
+        header: '${profile.address}\nGSTIN: ${profile.gstin} | Ph: ${profile.phone}',
+        footer: '${profile.businessSlogan}\n${profile.invoiceFooter}',
         currency: settings.currency,
+        logoPath: profile.logoPath,
+        customerName: resolvedCustName,
+        customerPhone: resolvedCustPhone,
+        customerAddress: resolvedCustAddress,
         paperWidth: state.paperWidth,
       );
 

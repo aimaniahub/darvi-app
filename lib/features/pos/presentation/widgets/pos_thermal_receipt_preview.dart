@@ -1,5 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:qr/qr.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
@@ -9,13 +11,53 @@ class PosThermalReceiptPreview extends StatelessWidget {
   const PosThermalReceiptPreview({
     super.key,
     required this.saleDetail,
-    this.cashierName = 'Cashier 1',
+    this.cashierName = 'Nursery Employee',
     this.customerName,
+    this.customerPhone,
+    this.customerAddress,
+    this.logoPath,
+    this.storeName = 'DARVI GROUP AGRI TECH',
+    this.address = '#2 Totad Bldg, Gokul Rd, Hubli 580030',
+    this.gstin = '29BKZPA0053M1ZQ',
+    this.phone = '9986890777',
+    this.footerText,
   });
 
   final SaleDetailView saleDetail;
   final String cashierName;
   final String? customerName;
+  final String? customerPhone;
+  final String? customerAddress;
+  final String? logoPath;
+  final String storeName;
+  final String address;
+  final String gstin;
+  final String phone;
+  final String? footerText;
+
+  Widget _buildLogo() {
+    if (logoPath != null &&
+        logoPath!.trim().isNotEmpty &&
+        !logoPath!.startsWith('assets/') &&
+        File(logoPath!).existsSync()) {
+      return Image.file(
+        File(logoPath!),
+        height: 52,
+        fit: BoxFit.contain,
+      );
+    }
+    return Image.asset(
+      logoPath != null && logoPath!.startsWith('assets/') ? logoPath! : 'assets/darvi_logo.png',
+      height: 52,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => Image.asset(
+        'assets/darvi_icon.png',
+        height: 44,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,47 +86,48 @@ class PosThermalReceiptPreview extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Top Brand Logo
-              Center(
-                child: Image.asset(
-                  'assets/darvi_logo.png',
-                  height: 48,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'DARVI GROUP AGRI TECH',
+              Center(child: _buildLogo()),
+              const SizedBox(height: 8),
+              Text(
+                storeName.toUpperCase(),
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: 'Courier',
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 0.5,
                 ),
               ),
-              const Text(
-                '#2 Totad Bldg, Gokul Rd, Hubli 580030',
+              Text(
+                address,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11),
+                style: const TextStyle(fontFamily: 'Courier', fontSize: 10.5),
               ),
-              const Text(
-                'GSTIN: 29BKZPA0053M1ZQ • Ph: 9986890777',
+              Text(
+                'GSTIN: $gstin • Ph: $phone',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 11),
+                style: const TextStyle(fontFamily: 'Courier', fontSize: 10.5),
               ),
-              const SizedBox(height: 6),
-              const Divider(thickness: 1.2, color: Colors.black87),
-              const Text(
-                'TAX INVOICE',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Courier',
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                decoration: BoxDecoration(
+                  border: Border.symmetric(
+                    horizontal: BorderSide(color: Colors.black87, width: 1.0),
+                  ),
+                ),
+                child: const Text(
+                  'TAX INVOICE / RECEIPT',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Courier',
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.8,
+                  ),
                 ),
               ),
-              const Divider(thickness: 0.8, color: Colors.black54),
+              const SizedBox(height: 6),
 
               // Invoice Details
               _receiptRow('Invoice No:', sale.invoiceNo),
@@ -93,7 +136,11 @@ class PosThermalReceiptPreview extends StatelessWidget {
                 '${sale.createdAt.day.toString().padLeft(2, '0')}/${sale.createdAt.month.toString().padLeft(2, '0')}/${sale.createdAt.year} ${sale.createdAt.hour.toString().padLeft(2, '0')}:${sale.createdAt.minute.toString().padLeft(2, '0')}',
               ),
               _receiptRow('Cashier   :', cashierName),
-              _receiptRow('Customer  :', customerName ?? 'Walk-in Customer'),
+              _receiptRow('Customer  :', (customerName != null && customerName!.trim().isNotEmpty) ? customerName!.trim() : 'Walk-in Customer'),
+              if (customerPhone != null && customerPhone!.trim().isNotEmpty)
+                _receiptRow('Phone     :', customerPhone!.trim()),
+              if (customerAddress != null && customerAddress!.trim().isNotEmpty)
+                _receiptRow('Address   :', customerAddress!.trim()),
               const Divider(thickness: 0.8, color: Colors.black54),
 
               // Properly Aligned Product Table Header
@@ -252,7 +299,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
               ),
               const SizedBox(height: 10),
 
-              // Website QR Code from Assets + Thank You
+              // Website QR Code for https://darvigroup.in + Thank You
               Center(
                 child: Container(
                   padding: const EdgeInsets.all(6),
@@ -261,10 +308,9 @@ class PosThermalReceiptPreview extends StatelessWidget {
                     border: Border.all(color: Colors.grey.shade300),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: SvgPicture.asset(
-                    'assets/logo/qr-code.svg',
-                    width: 84,
-                    height: 84,
+                  child: const _DarviQrCodeWidget(
+                    data: 'https://darvigroup.in',
+                    size: 84,
                   ),
                 ),
               ),
@@ -275,7 +321,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
                 style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
               ),
               const Text(
-                'www.darvigroups.com',
+                'www.darvigroup.in',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontFamily: 'Courier', fontSize: 10, color: Colors.black87),
               ),
@@ -324,4 +370,52 @@ class PosThermalReceiptPreview extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DarviQrCodeWidget extends StatelessWidget {
+  const _DarviQrCodeWidget({required this.data, required this.size});
+
+  final String data;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final qrCode = QrCode.fromData(
+      data: data,
+      errorCorrectLevel: QrErrorCorrectLevel.M,
+    );
+    final qrImage = QrImage(qrCode);
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _DarviQrPainter(qrImage),
+    );
+  }
+}
+
+class _DarviQrPainter extends CustomPainter {
+  _DarviQrPainter(this.qrImage);
+
+  final QrImage qrImage;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.black
+      ..style = PaintingStyle.fill;
+    final count = qrImage.moduleCount;
+    final moduleSize = size.width / count;
+    for (int y = 0; y < count; y++) {
+      for (int x = 0; x < count; x++) {
+        if (qrImage.isDark(y, x)) {
+          canvas.drawRect(
+            Rect.fromLTWH(x * moduleSize, y * moduleSize, moduleSize, moduleSize),
+            paint,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DarviQrPainter oldDelegate) => false;
 }

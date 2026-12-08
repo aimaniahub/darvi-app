@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -5,6 +6,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../../core/utils/money_calculator.dart';
 import '../local/db/app_database.dart';
 import '../../domain/entities/app_entities.dart';
@@ -389,7 +391,7 @@ class LocalSalesRepository implements SalesRepository {
         entries: ledgerEntries,
       );
 
-      // Attribution & Incentive Calculation Hook
+      // Attribution & Incentive Calculation Hook (Per-Product / Category / Global)
       if (input.employeeId != null) {
         try {
           final rules = await _db.customSelect(
@@ -398,32 +400,106 @@ class LocalSalesRepository implements SalesRepository {
             readsFrom: {},
           ).get();
 
-          double computedIncentive = 0.0;
-          for (final rule in rules) {
-            final type = rule.data['rule_type'] as String? ?? 'percentage_revenue';
-            final threshold = (rule.data['threshold_amount'] as num? ?? 0.0).toDouble();
-            final rate = (rule.data['reward_rate'] as num? ?? 0.0).toDouble();
-            final targetPid = rule.data['target_product_id'] as int?;
+          final nowSec = now.millisecondsSinceEpoch ~/ 1000;
+          double totalIncentive = 0.0;
+          final descParts = <String>[];
 
-            if (type == 'percentage_revenue') {
-              if (total >= threshold) {
-                computedIncentive += (total * (rate / 100.0));
+          // 1. Per-product & category rules per sold item
+          for (var i = 0; i < input.items.length; i++) {
+            final item = input.items[i];
+            final itemNetTotal = lineTotals[i];
+            int? productCategoryId;
+            try {
+              final pRow = await _db.customSelect(
+                'SELECT category_id FROM products WHERE id = ?',
+                variables: [Variable.withInt(item.productId)],
+                readsFrom: {},
+              ).getSingleOrNull();
+              productCategoryId = pRow?.data['category_id'] as int?;
+            } catch (_) {}
+
+            QueryRow? matchedRule;
+            for (final r in rules) {
+              final tProd = r.data['target_product_id'] as int?;
+              final tEmp = r.data['employee_id'] as int?;
+              if (tProd == item.productId && tEmp == input.employeeId) {
+                matchedRule = r;
+                break;
               }
-            } else if (type == 'fixed_per_product' && targetPid != null) {
-              final targetQty = input.items.where((it) => it.productId == targetPid).fold<int>(0, (acc, it) => acc + it.qty);
-              if (targetQty > 0) {
-                computedIncentive += (targetQty * rate);
+            }
+            matchedRule ??= rules.where((r) {
+              final tProd = r.data['target_product_id'] as int?;
+              final tEmp = r.data['employee_id'] as int?;
+              return tProd == item.productId && tEmp == null;
+            }).firstOrNull;
+
+            if (matchedRule == null && productCategoryId != null) {
+              matchedRule = rules.where((r) {
+                final tProd = r.data['target_product_id'] as int?;
+                final tCat = r.data['target_category_id'] as int?;
+                final tEmp = r.data['employee_id'] as int?;
+                return tProd == null &&
+                    tCat == productCategoryId &&
+                    (tEmp == input.employeeId || tEmp == null);
+              }).firstOrNull;
+            }
+
+            if (matchedRule != null) {
+              final type = matchedRule.data['rule_type'] as String? ?? 'percentage_revenue';
+              final rate = (matchedRule.data['reward_rate'] as num? ?? 0.0).toDouble();
+              if (rate > 0) {
+                final amt = type == 'fixed_per_product'
+                    ? MoneyCalculator.round2(rate * item.qty)
+                    : MoneyCalculator.round2(itemNetTotal * (rate / 100.0));
+                if (amt > 0) {
+                  totalIncentive += amt;
+                  descParts.add(
+                    type == 'fixed_per_product'
+                        ? '${item.name} × ${item.qty} (₹${rate.toStringAsFixed(2)}/unit)'
+                        : '${item.name} × ${item.qty} (${rate.toStringAsFixed(2)}%)',
+                  );
+                }
               }
             }
           }
 
-          if (computedIncentive > 0) {
-            final roundedInc = MoneyCalculator.round2(computedIncentive);
-            final nowSec = now.millisecondsSinceEpoch ~/ 1000;
+          // 2. Global (non-product/non-category) revenue rules
+          for (final rule in rules) {
+            final tProd = rule.data['target_product_id'] as int?;
+            final tCat = rule.data['target_category_id'] as int?;
+            final tEmp = rule.data['employee_id'] as int?;
+            if (tProd != null || tCat != null) continue;
+            if (tEmp != null && tEmp != input.employeeId) continue;
+
+            final type = rule.data['rule_type'] as String? ?? 'percentage_revenue';
+            final threshold = (rule.data['threshold_amount'] as num? ?? 0.0).toDouble();
+            final rate = (rule.data['reward_rate'] as num? ?? 0.0).toDouble();
+            if (type == 'percentage_revenue' && total >= threshold && rate > 0) {
+              final amt = MoneyCalculator.round2(total * (rate / 100.0));
+              if (amt > 0) {
+                totalIncentive += amt;
+                descParts.add('${rule.data['name']} (${rate.toStringAsFixed(2)}%)');
+              }
+            }
+          }
+
+          if (totalIncentive > 0) {
+            final roundedInc = MoneyCalculator.round2(totalIncentive);
+            final description = descParts.isNotEmpty
+                ? '${descParts.join(', ')} • $invoiceNo'
+                : 'Commission for Invoice $invoiceNo';
             await _db.customStatement('''
-              INSERT INTO incentive_claims (workspace_id, employee_id, sale_id, amount, original_amount, reversed_amount, description, status, created_at)
-              VALUES (?, ?, ?, ?, ?, 0.0, ?, 'pending', ?);
-            ''', [wsId, input.employeeId, saleId, roundedInc, roundedInc, 'Commission for Invoice $invoiceNo', nowSec]);
+              INSERT INTO incentive_claims (workspace_id, employee_id, sale_id, amount, original_amount, reversed_amount, description, status, created_at, processed_at)
+              VALUES (?, ?, ?, ?, ?, 0.0, ?, 'approved', ?, ?);
+            ''', [wsId, input.employeeId, saleId, roundedInc, roundedInc, description, nowSec, nowSec]);
+            unawaited(
+              SupabaseSyncService().pushIncentiveClaim(
+                employeeId: input.employeeId!,
+                saleId: saleId,
+                amount: roundedInc,
+                description: description,
+              ),
+            );
           }
         } catch (_) {}
       }

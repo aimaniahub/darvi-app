@@ -1,5 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
@@ -184,20 +189,24 @@ class _BusinessProfileSectionState extends State<_BusinessProfileSection> {
   late final TextEditingController _stateCtrl;
   late final TextEditingController _stateCodeCtrl;
   late final TextEditingController _footerCtrl;
+  late final TextEditingController _prefixCtrl;
+  late String _logoPath;
 
   @override
   void initState() {
     super.initState();
-    final p = widget.state.businessProfile;
-    _nameCtrl = TextEditingController(text: p.businessName);
-    _taglineCtrl = TextEditingController(text: p.businessSlogan);
-    _gstinCtrl = TextEditingController(text: p.gstin);
-    _addressCtrl = TextEditingController(text: p.address);
-    _phoneCtrl = TextEditingController(text: p.phone);
-    _emailCtrl = TextEditingController(text: p.email);
-    _stateCtrl = TextEditingController(text: p.state);
-    _stateCodeCtrl = TextEditingController(text: p.stateCode);
-    _footerCtrl = TextEditingController(text: p.invoiceFooter);
+    final prof = widget.state.businessProfile;
+    _nameCtrl = TextEditingController(text: prof.businessName);
+    _taglineCtrl = TextEditingController(text: prof.businessSlogan);
+    _gstinCtrl = TextEditingController(text: prof.gstin);
+    _addressCtrl = TextEditingController(text: prof.address);
+    _phoneCtrl = TextEditingController(text: prof.phone);
+    _emailCtrl = TextEditingController(text: prof.email);
+    _stateCtrl = TextEditingController(text: prof.state);
+    _stateCodeCtrl = TextEditingController(text: prof.stateCode);
+    _footerCtrl = TextEditingController(text: prof.invoiceFooter);
+    _prefixCtrl = TextEditingController(text: prof.invoicePrefix);
+    _logoPath = prof.logoPath;
   }
 
   @override
@@ -211,7 +220,45 @@ class _BusinessProfileSectionState extends State<_BusinessProfileSection> {
     _stateCtrl.dispose();
     _stateCodeCtrl.dispose();
     _footerCtrl.dispose();
+    _prefixCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickLogoImage() async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 90);
+      if (picked == null) return;
+      final dir = await getApplicationDocumentsDirectory();
+      final ext = p.extension(picked.path).isNotEmpty ? p.extension(picked.path) : '.png';
+      final dest = File(p.join(dir.path, 'darvi_custom_logo$ext'));
+      await File(picked.path).copy(dest.path);
+      if (!mounted) return;
+      setState(() => _logoPath = dest.path);
+      final updated = widget.state.businessProfile.copyWith(logoPath: dest.path);
+      context.read<SettingsCubit>().updateBusinessProfile(updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Receipt logo updated')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to upload logo: $e')),
+        );
+      }
+    }
+  }
+
+  Widget _buildLogoPreview({double height = 42}) {
+    if (_logoPath.isNotEmpty && !_logoPath.startsWith('assets/') && File(_logoPath).existsSync()) {
+      return Image.file(File(_logoPath), height: height, fit: BoxFit.contain);
+    }
+    return Image.asset(
+      _logoPath.startsWith('assets/') ? _logoPath : 'assets/darvi_logo.png',
+      height: height,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => const Icon(AppIcons.bank, size: 32, color: AppColors.primary),
+    );
   }
 
   @override
@@ -232,12 +279,7 @@ class _BusinessProfileSectionState extends State<_BusinessProfileSection> {
                     children: [
                       Row(
                         children: [
-                          Image.asset(
-                            'assets/darvi_logo.png',
-                            height: 36,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => const Icon(AppIcons.bank, size: 32, color: AppColors.primary),
-                          ),
+                          _buildLogoPreview(height: 36),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Text(
@@ -262,12 +304,7 @@ class _BusinessProfileSectionState extends State<_BusinessProfileSection> {
                   )
                 : Row(
                     children: [
-                      Image.asset(
-                        'assets/darvi_logo.png',
-                        height: 48,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Icon(AppIcons.bank, size: 40, color: AppColors.primary),
-                      ),
+                      _buildLogoPreview(height: 48),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                         child: Column(
@@ -301,11 +338,52 @@ class _BusinessProfileSectionState extends State<_BusinessProfileSection> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Corporate Profile & Identity', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const Text('Corporate Profile, Logo & Receipt Fields', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 52,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryContainer.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Center(child: _buildLogoPreview(height: 40)),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            icon: const Icon(TablerIcons.upload, size: 16),
+                            label: const Text('Upload Receipt Logo'),
+                            onPressed: _pickLogoImage,
+                          ),
+                          if (_logoPath != 'assets/darvi_logo.png')
+                            TextButton(
+                              onPressed: () {
+                                setState(() => _logoPath = 'assets/darvi_logo.png');
+                                final updated = widget.state.businessProfile.copyWith(logoPath: 'assets/darvi_logo.png');
+                                context.read<SettingsCubit>().updateBusinessProfile(updated);
+                              },
+                              child: const Text('Reset Default'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.md),
                 AppTextField(controller: _nameCtrl, label: 'Company / Business Name'),
                 const SizedBox(height: AppSpacing.sm),
                 AppTextField(controller: _taglineCtrl, label: 'Tagline / Slogan'),
+                const SizedBox(height: AppSpacing.sm),
+                AppTextField(controller: _prefixCtrl, label: 'Invoice Prefix (e.g. DARVI-)'),
                 const SizedBox(height: AppSpacing.sm),
                 if (widget.isMobile) ...[
                   AppTextField(controller: _gstinCtrl, label: 'GSTIN Registration'),
@@ -345,8 +423,10 @@ class _BusinessProfileSectionState extends State<_BusinessProfileSection> {
                   loading: widget.state.loading,
                   onPressed: () {
                     final updated = widget.state.businessProfile.copyWith(
+                      logoPath: _logoPath,
                       businessName: _nameCtrl.text.trim(),
                       businessSlogan: _taglineCtrl.text.trim(),
+                      invoicePrefix: _prefixCtrl.text.trim(),
                       gstin: _gstinCtrl.text.trim(),
                       address: _addressCtrl.text.trim(),
                       phone: _phoneCtrl.text.trim(),
@@ -356,6 +436,14 @@ class _BusinessProfileSectionState extends State<_BusinessProfileSection> {
                       invoiceFooter: _footerCtrl.text.trim(),
                     );
                     context.read<SettingsCubit>().updateBusinessProfile(updated);
+                    final currentAppSettings = context.read<AppCubit>().state.settings;
+                    context.read<AppCubit>().updateSettings(
+                      currentAppSettings.copyWith(
+                        storeName: updated.businessName,
+                        receiptHeader: '${updated.address}\nGSTIN: ${updated.gstin} | Ph: ${updated.phone}',
+                        receiptFooter: '${updated.businessSlogan}\n${updated.invoiceFooter}',
+                      ),
+                    );
                   },
                 ),
               ],
@@ -1008,10 +1096,7 @@ class _AccessManagementSection extends StatelessWidget {
               children: [
                 _RoleFilterChip(label: 'All Roles', isSelected: state.selectedUserRoleFilter == null, onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: '')),
                 _RoleFilterChip(label: 'Admin', isSelected: state.selectedUserRoleFilter == 'admin', onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: 'admin')),
-                _RoleFilterChip(label: 'Manager', isSelected: state.selectedUserRoleFilter == 'manager', onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: 'manager')),
-                _RoleFilterChip(label: 'Cashier', isSelected: state.selectedUserRoleFilter == 'cashier', onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: 'cashier')),
-                _RoleFilterChip(label: 'Field Officer', isSelected: state.selectedUserRoleFilter == 'field_officer', onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: 'field_officer')),
-                _RoleFilterChip(label: 'Agronomist', isSelected: state.selectedUserRoleFilter == 'agronomist', onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: 'agronomist')),
+                _RoleFilterChip(label: 'Nursery Employee', isSelected: state.selectedUserRoleFilter == 'cashier', onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: 'cashier')),
               ],
             ),
             AppButton.primary(
@@ -1175,7 +1260,7 @@ class _AccessManagementSection extends StatelessWidget {
                 DropdownButtonFormField<UserRole>(
                   initialValue: selectedRole,
                   decoration: const InputDecoration(labelText: 'Assigned Role', border: OutlineInputBorder()),
-                  items: UserRole.values.map((r) => DropdownMenuItem(value: r, child: Text(r.displayName))).toList(),
+                  items: UserRoleX.selectableRoles.map((r) => DropdownMenuItem(value: r, child: Text(r.displayName))).toList(),
                   onChanged: (v) {
                     if (v != null) setDialogState(() => selectedRole = v);
                   },
@@ -1357,7 +1442,7 @@ class _PermissionMatrixAndAuditSection extends StatelessWidget {
                           const SizedBox(height: AppSpacing.sm),
                           Wrap(
                             spacing: AppSpacing.xs,
-                            children: UserRole.values.map((r) {
+                            children: UserRoleX.selectableRoles.map((r) {
                               final isSel = state.selectedMatrixRole == r;
                               return ChoiceChip(
                                 label: Text(r.displayName, style: TextStyle(fontSize: 11.5, fontWeight: isSel ? FontWeight.bold : FontWeight.normal)),
@@ -1377,7 +1462,7 @@ class _PermissionMatrixAndAuditSection extends StatelessWidget {
                           ),
                           Wrap(
                             spacing: AppSpacing.xs,
-                            children: UserRole.values.map((r) {
+                            children: UserRoleX.selectableRoles.map((r) {
                               final isSel = state.selectedMatrixRole == r;
                               return ChoiceChip(
                                 label: Text(r.displayName, style: TextStyle(fontSize: 11.5, fontWeight: isSel ? FontWeight.bold : FontWeight.normal)),
