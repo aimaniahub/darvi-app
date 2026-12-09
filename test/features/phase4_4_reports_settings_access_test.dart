@@ -435,7 +435,7 @@ void main() {
       expect(find.text('Invoice & System Config'), findsWidgets);
       expect(find.text('SSEZNIK2POS 58mm Printer'), findsWidgets);
       expect(find.text('Backup & Restore'), findsWidgets);
-      expect(find.text('Users & Access Control'), findsWidgets);
+      expect(find.text('Staff & Access Control'), findsWidgets);
       expect(find.text('Permission Matrix & Audit'), findsWidgets);
 
       // Verify business profile card
@@ -454,7 +454,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.text('Add User'), findsWidgets);
+      expect(find.text('Add Employee'), findsWidgets);
       expect(find.textContaining('User Directory'), findsWidgets);
 
       // Select Permission Matrix & Audit tab (tab 5)

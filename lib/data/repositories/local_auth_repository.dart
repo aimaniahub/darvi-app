@@ -91,16 +91,20 @@ class LocalAuthRepository implements AuthRepository {
       }
     } catch (_) {}
 
-    // 2. Check employees table login_pin for non-admin staff
+    // 2. Check employees table login_pin for non-admin staff (supports both plain and PBKDF2-hashed PINs)
     try {
       final empRows = await _db.customSelect(
-        "SELECT * FROM employees WHERE is_active = 1 AND login_pin = ? AND role != 'admin' LIMIT 1",
-        variables: [Variable.withString(trimmed)],
+        "SELECT * FROM employees WHERE is_active = 1 AND role != 'admin'",
       ).get();
-      if (empRows.isNotEmpty) {
-        final roleStr = empRows.first.data['role'] as String? ?? 'cashier';
-        final parsed = UserRoleX.fromValue(roleStr);
-        return parsed == UserRole.admin ? UserRole.cashier : parsed;
+      for (final row in empRows) {
+        final storedPin = row.data['login_pin'] as String? ?? '';
+        if (storedPin.isEmpty) continue;
+        final verifyResult = HashHelper.verify(trimmed, storedPin);
+        if (verifyResult.matches) {
+          final roleStr = row.data['role'] as String? ?? 'cashier';
+          final parsed = UserRoleX.fromValue(roleStr);
+          return parsed == UserRole.admin ? UserRole.cashier : parsed;
+        }
       }
     } catch (_) {}
 
@@ -210,6 +214,28 @@ class LocalAuthRepository implements AuthRepository {
         }
       }
     }
+
+    // 2. Check employees table for matching PIN
+    try {
+      final empRows = await _db.customSelect(
+        "SELECT * FROM employees WHERE is_active = 1 AND role != 'admin'",
+      ).get();
+      for (final row in empRows) {
+        final storedPin = row.data['login_pin'] as String? ?? '';
+        if (storedPin.isEmpty) continue;
+        final verifyResult = HashHelper.verify(pin.trim(), storedPin);
+        if (verifyResult.matches) {
+          final role = UserRoleX.fromValue(row.data['role'] as String? ?? 'cashier');
+          return AuthSession(
+            role: role == UserRole.admin ? UserRole.cashier : role,
+            loginTime: DateTime.now(),
+            userId: row.data['id'] as int?,
+            username: row.data['employee_code'] as String?,
+            displayName: row.data['name'] as String?,
+          );
+        }
+      }
+    } catch (_) {}
 
     // Fallback to settings cashier PIN
     final settings = await _settings();

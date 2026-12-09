@@ -86,7 +86,7 @@ class AppCubit extends Cubit<AppState> {
     emit(state.copyWith(loading: true, clearError: true));
     final trimmed = pin.trim();
     final empPin = employee.loginPin.trim();
-    final matchesEmployeePin = empPin.isNotEmpty && empPin == trimmed;
+    final matchesEmployeePin = empPin.isNotEmpty && HashHelper.verify(trimmed, empPin).matches;
     UserRole? role;
 
     if (matchesEmployeePin) {

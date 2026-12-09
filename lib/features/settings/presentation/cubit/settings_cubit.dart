@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:equatable/equatable.dart';
@@ -7,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/receipt_pdf_service.dart';
+import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../domain/repositories/repositories.dart';
 
@@ -131,14 +133,17 @@ class SettingsCubit extends Cubit<SettingsState> {
     required SettingsRepository settingsRepository,
     required AuthRepository authRepository,
     required ReceiptPdfService receiptPdfService,
+    EmployeeRepository? employeeRepository,
   })  : _settingsRepository = settingsRepository,
         _authRepository = authRepository,
         _receiptPdfService = receiptPdfService,
+        _employeeRepository = employeeRepository,
         super(const SettingsState());
 
   final SettingsRepository _settingsRepository;
   final AuthRepository _authRepository;
   final ReceiptPdfService _receiptPdfService;
+  final EmployeeRepository? _employeeRepository;
 
   Future<void> load() async {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
@@ -146,7 +151,27 @@ class SettingsCubit extends Cubit<SettingsState> {
       final appSettings = await _settingsRepository.getSettings();
       final businessProfile = await _settingsRepository.getBusinessProfile();
       final backups = await _settingsRepository.getBackupHistory();
-      final users = await _authRepository.getUsers();
+      final List<UserModel> users;
+      if (_employeeRepository != null) {
+        final employees = await _employeeRepository.getEmployees(activeOnly: false);
+        users = employees
+            .map(
+              (e) => UserModel(
+                id: e.id,
+                workspaceId: e.workspaceId,
+                name: e.name,
+                username: e.employeeCode,
+                email: e.email,
+                phone: e.phone,
+                role: e.role,
+                isActive: e.isActive,
+                createdAt: e.joiningDate,
+              ),
+            )
+            .toList();
+      } else {
+        users = await _authRepository.getUsers();
+      }
       final logs = await _authRepository.getActivityLogs(limit: 50);
 
       final printerService = _receiptPdfService.thermalPrinterService;
@@ -185,6 +210,7 @@ class SettingsCubit extends Cubit<SettingsState> {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
     try {
       await _settingsRepository.updateBusinessProfile(profile);
+      unawaited(SupabaseSyncService().pushBusinessProfile(profile));
       await _authRepository.logActivity(
         username: 'admin',
         module: 'settings',
@@ -208,6 +234,7 @@ class SettingsCubit extends Cubit<SettingsState> {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
     try {
       await _settingsRepository.updateSettings(settings);
+      unawaited(SupabaseSyncService().pushAppSettings(settings));
       await _authRepository.logActivity(
         username: 'admin',
         module: 'settings',
@@ -425,7 +452,22 @@ class SettingsCubit extends Cubit<SettingsState> {
   }) async {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
     try {
-      await _authRepository.updateUser(user);
+      if (_employeeRepository != null) {
+        final emp = await _employeeRepository.getEmployee(user.id);
+        if (emp != null) {
+          final updatedEmp = emp.copyWith(
+            name: user.name.trim(),
+            email: user.email?.trim(),
+            phone: user.phone.trim(),
+            role: user.role,
+            isActive: user.isActive,
+          );
+          await _employeeRepository.upsertEmployee(updatedEmp);
+          unawaited(SupabaseSyncService().pushEmployee(updatedEmp));
+        }
+      } else {
+        await _authRepository.updateUser(user);
+      }
 
       await _authRepository.logActivity(
         username: 'admin',
@@ -444,7 +486,15 @@ class SettingsCubit extends Cubit<SettingsState> {
   Future<void> toggleUserActive(int id, bool isActive) async {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
     try {
-      await _authRepository.setUserActive(id, isActive);
+      if (_employeeRepository != null) {
+        await _employeeRepository.setEmployeeStatus(id, isActive);
+        final emp = await _employeeRepository.getEmployee(id);
+        if (emp != null) {
+          unawaited(SupabaseSyncService().pushEmployee(emp));
+        }
+      } else {
+        await _authRepository.setUserActive(id, isActive);
+      }
       await _authRepository.logActivity(
         username: 'admin',
         module: 'access_management',
@@ -465,11 +515,27 @@ class SettingsCubit extends Cubit<SettingsState> {
   }) async {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
     try {
-      await _authRepository.resetCredentials(
-        id,
-        password: newPassword,
-        pin: newPin,
-      );
+      if (_employeeRepository != null) {
+        final emp = await _employeeRepository.getEmployee(id);
+        if (emp == null) throw AppException('Employee not found');
+        final pinToSet = newPin?.trim();
+        final pwdToSet = newPassword?.trim();
+        final credential = (pinToSet != null && pinToSet.isNotEmpty)
+            ? pinToSet
+            : (pwdToSet != null && pwdToSet.isNotEmpty ? pwdToSet : null);
+        if (credential == null) {
+          throw AppException('Please enter a new PIN or Password');
+        }
+        final updatedEmp = emp.copyWith(loginPin: credential);
+        await _employeeRepository.upsertEmployee(updatedEmp);
+        unawaited(SupabaseSyncService().pushEmployee(updatedEmp));
+      } else {
+        await _authRepository.resetCredentials(
+          id,
+          password: newPassword,
+          pin: newPin,
+        );
+      }
 
       await _authRepository.logActivity(
         username: 'admin',

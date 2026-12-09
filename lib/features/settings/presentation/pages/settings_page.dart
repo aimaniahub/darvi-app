@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -15,6 +16,8 @@ import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../../domain/entities/app_entities.dart';
+import '../../../pos/presentation/widgets/pos_thermal_receipt_preview.dart';
 import '../cubit/settings_cubit.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -30,6 +33,7 @@ class SettingsPage extends StatelessWidget {
         settingsRepository: deps.settingsRepository,
         authRepository: deps.authRepository,
         receiptPdfService: deps.receiptPdfService,
+        employeeRepository: deps.employeeRepository,
       )..load()),
       child: const _SettingsView(),
     );
@@ -131,7 +135,7 @@ class _SettingsSubTabs extends StatelessWidget {
       (1, 'Invoice & System Config', AppIcons.invoice),
       (2, 'SSEZNIK2POS 58mm Printer', AppIcons.print),
       (3, 'Backup & Restore', AppIcons.download),
-      (4, 'Users & Access Control', AppIcons.userPlus),
+      (4, 'Staff & Access Control', AppIcons.userPlus),
       (5, 'Permission Matrix & Audit', AppIcons.receipt),
     ];
 
@@ -450,6 +454,66 @@ class _BusinessProfileSectionState extends State<_BusinessProfileSection> {
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+        Card(
+          elevation: 0.5,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(AppIcons.receipt, size: 18, color: AppColors.primary),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Live Receipt UI Preview (58mm)',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _nameCtrl,
+                  builder: (_, __, ___) => ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _addressCtrl,
+                    builder: (_, __, ___) => ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _gstinCtrl,
+                      builder: (_, __, ___) => ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _phoneCtrl,
+                        builder: (_, __, ___) => ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _taglineCtrl,
+                          builder: (_, __, ___) => ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _footerCtrl,
+                            builder: (_, __, ___) => PosThermalReceiptPreview(
+                              saleDetail: _buildSampleReceiptDetail(),
+                              cashierName: 'Nursery Staff',
+                              customerName: 'Hubli Farmers Association',
+                              logoPath: _logoPath,
+                              storeName: _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Darvi Group Agri Tech',
+                              address: _addressCtrl.text.trim(),
+                              gstin: _gstinCtrl.text.trim(),
+                              phone: _phoneCtrl.text.trim(),
+                              slogan: _taglineCtrl.text.trim(),
+                              footerText: _footerCtrl.text.trim(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -647,12 +711,92 @@ class _ThermalPrinterSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 820;
     final statusTone = switch (state.printerStatus) {
       BluetoothPrinterStatus.connected => AppBadgeTone.success,
       BluetoothPrinterStatus.connecting => AppBadgeTone.info,
       BluetoothPrinterStatus.error => AppBadgeTone.error,
       _ => AppBadgeTone.neutral,
     };
+
+    final devicesCard = Card(
+      elevation: 0.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Paired Bluetooth Devices', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: AppSpacing.sm),
+            if (state.pairedDevices.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                child: AppEmptyState(
+                  title: 'No Bluetooth paired devices found',
+                  message: 'Ensure Bluetooth is ON and SSEZNIK2POS is paired in OS settings.',
+                  icon: AppIcons.bluetooth,
+                ),
+              )
+            else
+              ...state.pairedDevices.map((d) {
+                final isConnected = state.connectedPrinterAddress == d.address;
+                return ListTile(
+                  dense: true,
+                  leading: const Icon(AppIcons.print),
+                  title: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(d.address),
+                  trailing: isConnected
+                      ? const AppBadge.success(label: 'CONNECTED')
+                      : OutlinedButton(
+                          onPressed: () => context.read<SettingsCubit>().connectPrinter(d.address),
+                          child: const Text('Connect'),
+                        ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+
+    final previewCard = Card(
+      color: const Color(0xFFFAFAFA),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(AppIcons.receipt, size: 16, color: AppColors.primary),
+                SizedBox(width: 6),
+                Text('58mm Thermal Receipt Preview', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            PosThermalReceiptPreview(
+              saleDetail: _buildSampleReceiptDetail(),
+              cashierName: 'Nursery Staff',
+              customerName: 'Hubli Farmers Association',
+              logoPath: state.businessProfile.logoPath,
+              storeName: state.businessProfile.businessName,
+              address: state.businessProfile.address,
+              gstin: state.businessProfile.gstin,
+              phone: state.businessProfile.phone,
+              slogan: state.businessProfile.businessSlogan,
+              footerText: state.businessProfile.invoiceFooter,
+            ),
+          ],
+        ),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -695,7 +839,9 @@ class _ThermalPrinterSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        Row(
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
           children: [
             AppButton.outlined(
               label: 'Scan / Discover Paired Devices',
@@ -703,174 +849,33 @@ class _ThermalPrinterSection extends StatelessWidget {
               loading: state.isScanningDevices,
               onPressed: () => context.read<SettingsCubit>().scanBluetoothPrinters(),
             ),
-            const SizedBox(width: AppSpacing.sm),
             AppButton.primary(
               label: 'Print ESC/POS Self-Test',
               icon: AppIcons.print,
               loading: state.loading,
               onPressed: () => context.read<SettingsCubit>().testPrint(),
             ),
-            if (state.printerStatus == BluetoothPrinterStatus.connected) ...[
-              const SizedBox(width: AppSpacing.sm),
+            if (state.printerStatus == BluetoothPrinterStatus.connected)
               AppButton.outlined(
                 label: 'Disconnect',
                 onPressed: () => context.read<SettingsCubit>().disconnectPrinter(),
               ),
-            ],
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Left column: Device listing
-            Expanded(
-              flex: 3,
-              child: Card(
-                elevation: 0.5,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: AppColors.border),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Paired Bluetooth Devices', style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: AppSpacing.sm),
-                      if (state.pairedDevices.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-                          child: AppEmptyState(
-                            title: 'No Bluetooth paired devices found',
-                            message: 'Ensure Bluetooth is ON and SSEZNIK2POS is paired in OS settings.',
-                            icon: AppIcons.bluetooth,
-                          ),
-                        )
-                      else
-                        ...state.pairedDevices.map((d) {
-                          final isConnected = state.connectedPrinterAddress == d.address;
-                          return ListTile(
-                            dense: true,
-                            leading: const Icon(AppIcons.print),
-                            title: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                            subtitle: Text(d.address),
-                            trailing: isConnected
-                                ? const AppBadge.success(label: 'CONNECTED')
-                                : OutlinedButton(
-                                    onPressed: () => context.read<SettingsCubit>().connectPrinter(d.address),
-                                    child: const Text('Connect'),
-                                  ),
-                          );
-                        }),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            // Right column: Live 58mm Receipt Preview
-            Expanded(
-              flex: 2,
-              child: Card(
-                color: const Color(0xFFFAFAFA),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: AppColors.border),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(AppIcons.receipt, size: 16, color: AppColors.primary),
-                          SizedBox(width: 6),
-                          Text('58mm Thermal Receipt Preview', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          border: Border.all(color: Colors.grey.shade300),
-                          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))],
-                        ),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text('DARVI GROUP AGRI TECH', style: TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.bold, fontSize: 12)),
-                            Text('Hubli, Karnataka - 9986890777', style: TextStyle(fontFamily: 'monospace', fontSize: 10)),
-                            Text('GSTIN: 29BKZPA0053M1ZQ', style: TextStyle(fontFamily: 'monospace', fontSize: 10)),
-                            Text('--------------------------------', style: TextStyle(fontFamily: 'monospace', fontSize: 10)),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text('Inv: INV-20261108-001\nDate: 08 Nov 2026 14:30\nCashier: Staff Admin', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                            ),
-                            Text('--------------------------------', style: TextStyle(fontFamily: 'monospace', fontSize: 10)),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('NPK 19-19-19 (50kg) x1', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                                Text('₹1,450.00', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                              ],
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('Neem Oil Bio 1L x2', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                                Text('₹720.00', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                              ],
-                            ),
-                            Text('--------------------------------', style: TextStyle(fontFamily: 'monospace', fontSize: 10)),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('Subtotal:', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                                Text('₹2,170.00', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                              ],
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('CGST (2.5%):', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                                Text('₹54.25', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                              ],
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('SGST (2.5%):', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                                Text('₹54.25', style: TextStyle(fontFamily: 'monospace', fontSize: 9.5)),
-                              ],
-                            ),
-                            Text('--------------------------------', style: TextStyle(fontFamily: 'monospace', fontSize: 10)),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('TOTAL:', style: TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.bold, fontSize: 11)),
-                                Text('₹2,170.00', style: TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.bold, fontSize: 11)),
-                              ],
-                            ),
-                            SizedBox(height: 8),
-                            Text('||| |||| || ||||| |||||||', style: TextStyle(fontFamily: 'monospace', letterSpacing: 2, fontSize: 11)),
-                            Text('INV-20261108-001', style: TextStyle(fontFamily: 'monospace', fontSize: 8)),
-                            SizedBox(height: 6),
-                            Text('Improving Agriculture, Improving lives.\nThank you! Visit again.', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'monospace', fontSize: 8.5)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+        if (isMobile) ...[
+          devicesCard,
+          const SizedBox(height: AppSpacing.md),
+          previewCard,
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: devicesCard),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(flex: 2, child: previewCard),
+            ],
+          ),
       ],
     );
   }
@@ -1088,11 +1093,37 @@ class _AccessManagementSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.primaryContainer.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: const Row(
+            children: [
+              Icon(AppIcons.userPlus, size: 18, color: AppColors.primary),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Employees are created in Staff Directory (Employees). Manage their login roles, active status, and PINs here.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textPrimary),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
           children: [
             Wrap(
               spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
               children: [
                 _RoleFilterChip(label: 'All Roles', isSelected: state.selectedUserRoleFilter == null, onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: '')),
                 _RoleFilterChip(label: 'Admin', isSelected: state.selectedUserRoleFilter == 'admin', onTap: () => context.read<SettingsCubit>().filterUsers(roleFilter: 'admin')),
@@ -1100,9 +1131,9 @@ class _AccessManagementSection extends StatelessWidget {
               ],
             ),
             AppButton.primary(
-              label: 'Add User',
+              label: 'Add Employee',
               icon: AppIcons.add,
-              onPressed: () => _showAddUserDialog(context),
+              onPressed: () => context.go('/employees'),
             ),
           ],
         ),
@@ -1231,84 +1262,19 @@ class _AccessManagementSection extends StatelessWidget {
     );
   }
 
-  void _showAddUserDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final usernameCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
-    final passwordCtrl = TextEditingController();
-    final pinCtrl = TextEditingController();
-    UserRole selectedRole = UserRole.cashier;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: const Text('Add Staff User Account'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppTextField(controller: nameCtrl, label: 'Full Name'),
-                const SizedBox(height: 8),
-                AppTextField(controller: usernameCtrl, label: 'Username (Unique)'),
-                const SizedBox(height: 8),
-                AppTextField(controller: phoneCtrl, label: 'Phone Number'),
-                const SizedBox(height: 8),
-                AppTextField(controller: emailCtrl, label: 'Email (Optional)'),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<UserRole>(
-                  initialValue: selectedRole,
-                  decoration: const InputDecoration(labelText: 'Assigned Role', border: OutlineInputBorder()),
-                  items: UserRoleX.selectableRoles.map((r) => DropdownMenuItem(value: r, child: Text(r.displayName))).toList(),
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => selectedRole = v);
-                  },
-                ),
-                const SizedBox(height: 8),
-                AppTextField(controller: passwordCtrl, label: 'Password (For Admin/Web Login)', obscureText: true),
-                const SizedBox(height: 8),
-                AppTextField(controller: pinCtrl, label: '4-Digit POS Cashier PIN', keyboardType: TextInputType.number),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                if (nameCtrl.text.trim().isEmpty || usernameCtrl.text.trim().isEmpty) {
-                  return;
-                }
-                Navigator.pop(dialogCtx);
-                context.read<SettingsCubit>().createUser(
-                  name: nameCtrl.text.trim(),
-                  username: usernameCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim(),
-                  email: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
-                  role: selectedRole,
-                  password: passwordCtrl.text.trim().isEmpty ? null : passwordCtrl.text.trim(),
-                  pin: pinCtrl.text.trim().isEmpty ? null : pinCtrl.text.trim(),
-                );
-              },
-              child: const Text('Create User'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _showEditUserDialog(BuildContext context, UserModel user) {
     final nameCtrl = TextEditingController(text: user.name);
     final phoneCtrl = TextEditingController(text: user.phone);
     final emailCtrl = TextEditingController(text: user.email ?? '');
-    UserRole selectedRole = user.userRole;
+    UserRole selectedRole = UserRoleX.selectableRoles.contains(user.userRole)
+        ? user.userRole
+        : UserRole.cashier;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: Text('Edit User: @${user.username}'),
+          title: Text('Edit Staff Access: ${user.username}'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1321,7 +1287,7 @@ class _AccessManagementSection extends StatelessWidget {
               DropdownButtonFormField<UserRole>(
                 initialValue: selectedRole,
                 decoration: const InputDecoration(labelText: 'Assigned Role', border: OutlineInputBorder()),
-                items: UserRole.values.map((r) => DropdownMenuItem(value: r, child: Text(r.displayName))).toList(),
+                items: UserRoleX.selectableRoles.map((r) => DropdownMenuItem(value: r, child: Text(r.displayName))).toList(),
                 onChanged: (v) {
                   if (v != null) setDialogState(() => selectedRole = v);
                 },
@@ -1579,4 +1545,61 @@ class _PermissionMatrixAndAuditSection extends StatelessWidget {
       ],
     );
   }
+}
+
+SaleDetailView _buildSampleReceiptDetail() {
+  final now = DateTime.now();
+  return SaleDetailView(
+    sale: SaleView(
+      id: 0,
+      invoiceNo: 'DARVI-1001',
+      createdAt: now,
+      customerId: null,
+      subtotal: 1220.00,
+      discountTotal: 0.0,
+      taxTotal: 61.00,
+      cgstTotal: 30.50,
+      sgstTotal: 30.50,
+      total: 1281.00,
+      paid: 1281.00,
+      changeAmount: 0.0,
+      paymentMethod: PaymentMethod.cash,
+      status: SaleStatus.completed,
+    ),
+    items: const [
+      SaleItemView(
+        id: 1,
+        saleId: 0,
+        productId: 1,
+        nameSnapshot: 'Red Sandalwood Sapling',
+        costSnapshot: 150.0,
+        priceSnapshot: 220.0,
+        qty: 2,
+        discount: 0.0,
+        lineTotal: 440.0,
+      ),
+      SaleItemView(
+        id: 2,
+        saleId: 0,
+        productId: 2,
+        nameSnapshot: 'Tissue Culture Banana G9',
+        costSnapshot: 25.0,
+        priceSnapshot: 38.0,
+        qty: 2,
+        discount: 0.0,
+        lineTotal: 76.0,
+      ),
+      SaleItemView(
+        id: 3,
+        saleId: 0,
+        productId: 3,
+        nameSnapshot: 'Drip Irrigation Emitter Kit',
+        costSnapshot: 240.0,
+        priceSnapshot: 352.0,
+        qty: 2,
+        discount: 0.0,
+        lineTotal: 704.0,
+      ),
+    ],
+  );
 }

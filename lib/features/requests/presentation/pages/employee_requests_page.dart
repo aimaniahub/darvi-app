@@ -4,7 +4,6 @@ import 'package:qr/qr.dart';
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/employee_request_model.dart';
-import '../../../../core/services/esc_pos_generator.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
@@ -111,27 +110,24 @@ class _EmployeeRequestsPageState extends State<EmployeeRequestsPage> {
                 return;
               }
               setDlgState(() => statusMsg = 'Printing 58mm receipt...');
-              final bytes = EscPosGenerator.buildDarviReceipt(
+              final profile = await deps.settingsRepository.getBusinessProfile();
+              final ok = await deps.receiptPdfService.printThermalReceipt(
                 sale: detail.sale,
                 items: detail.items,
                 customerName: req.customerName,
-                businessName: settings.storeName.isNotEmpty ? settings.storeName : 'Darvi Group Agri Tech',
-                gstin: '29BKZPA0053M1ZQ',
-                address: settings.receiptHeader.isNotEmpty
-                    ? settings.receiptHeader
-                    : '#2 Totad Building, Arjun Vihar, Gokul Road, Hubli 580030',
-                phone: '9986890777',
-                receiptSlogan: 'Improving Agriculture, Improving lives.',
-                receiptTerms: settings.receiptFooter.isNotEmpty
-                    ? settings.receiptFooter
-                    : 'Goods once sold will not be taken back.',
+                businessName: profile.businessName.isNotEmpty ? profile.businessName : settings.storeName,
+                gstin: profile.gstin.isNotEmpty ? profile.gstin : '29BKZPA0053M1ZQ',
+                address: profile.address.isNotEmpty ? profile.address : settings.receiptHeader,
+                phone: profile.phone.isNotEmpty ? profile.phone : '9986890777',
+                receiptSlogan: profile.businessSlogan.isNotEmpty ? profile.businessSlogan : 'Improving Agriculture, Improving lives.',
+                receiptTerms: profile.invoiceFooter.isNotEmpty ? profile.invoiceFooter : settings.receiptFooter,
+                logoPath: profile.logoPath,
                 cgst: detail.sale.cgstTotal,
                 sgst: detail.sale.sgstTotal,
                 igst: detail.sale.igstTotal,
                 roundOff: detail.sale.roundOff,
-                width: EscPosGenerator.columns58mm,
+                paperWidth: ReceiptPaperWidth.mm58,
               );
-              final ok = await thermal.sendBytes(bytes);
               if (ctx.mounted) {
                 setDlgState(() => printing = false);
                 if (ok) {

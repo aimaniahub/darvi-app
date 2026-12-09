@@ -20,6 +20,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
     this.address = '#2 Totad Bldg, Gokul Rd, Hubli 580030',
     this.gstin = '29BKZPA0053M1ZQ',
     this.phone = '9986890777',
+    this.slogan = 'Improving Agriculture, Improving lives.',
     this.footerText,
   });
 
@@ -33,6 +34,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
   final String address;
   final String gstin;
   final String phone;
+  final String slogan;
   final String? footerText;
 
   Widget _buildLogo() {
@@ -68,8 +70,8 @@ class PosThermalReceiptPreview extends StatelessWidget {
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
         child: Container(
-          width: 330,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          constraints: const BoxConstraints(maxWidth: 330),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
           decoration: BoxDecoration(
             color: const Color(0xFFFDFDFD),
             borderRadius: AppRadii.sm,
@@ -110,24 +112,24 @@ class PosThermalReceiptPreview extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
                 decoration: BoxDecoration(
-                  border: Border.symmetric(
-                    horizontal: BorderSide(color: Colors.black87, width: 1.0),
-                  ),
+                  color: const Color(0xFF111827),
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: const Text(
                   'TAX INVOICE / RECEIPT',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Courier',
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 0.8,
+                    color: Colors.white,
+                    letterSpacing: 0.9,
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
 
               // Invoice Details
               _receiptRow('Invoice No:', sale.invoiceNo),
@@ -141,53 +143,58 @@ class PosThermalReceiptPreview extends StatelessWidget {
                 _receiptRow('Phone     :', customerPhone!.trim()),
               if (customerAddress != null && customerAddress!.trim().isNotEmpty)
                 _receiptRow('Address   :', customerAddress!.trim()),
-              const Divider(thickness: 0.8, color: Colors.black54),
+              const SizedBox(height: 6),
 
-              // Properly Aligned Product Table Header
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 2),
-                child: Row(
+              // Dark Product Table Header
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF1F2937),
+                ),
+                child: const Row(
                   children: [
                     Expanded(
                       flex: 5,
                       child: Text(
                         'ITEM',
-                        style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontFamily: 'Courier', fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
                       ),
                     ),
                     SizedBox(
-                      width: 34,
+                      width: 30,
                       child: Text(
                         'QTY',
                         textAlign: TextAlign.right,
-                        style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontFamily: 'Courier', fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
                       ),
                     ),
                     SizedBox(
-                      width: 56,
+                      width: 60,
                       child: Text(
                         'RATE',
                         textAlign: TextAlign.right,
-                        style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontFamily: 'Courier', fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
                       ),
                     ),
                     SizedBox(
-                      width: 64,
+                      width: 68,
                       child: Text(
                         'AMT',
                         textAlign: TextAlign.right,
-                        style: TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontFamily: 'Courier', fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
                       ),
                     ),
                   ],
                 ),
               ),
-              const Divider(thickness: 0.8, color: Colors.black54),
 
-              // Properly Aligned Product Rows
-              ...items.map((it) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2.5),
+              // Properly Aligned Product Rows with Rupee Symbol
+              ...items.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final it = entry.value;
+                return Container(
+                  color: idx.isOdd ? const Color(0xFFF3F4F6) : Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -198,42 +205,50 @@ class PosThermalReceiptPreview extends StatelessWidget {
                             flex: 5,
                             child: Text(
                               it.name,
-                              style: const TextStyle(fontFamily: 'Courier', fontSize: 11, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                fontFamily: 'Courier',
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.black,
+                              ),
                             ),
                           ),
                           SizedBox(
-                            width: 34,
+                            width: 30,
                             child: Text(
                               '${it.qty}',
                               textAlign: TextAlign.right,
                               style: const TextStyle(
                                 fontFamily: 'Courier',
                                 fontSize: 11,
+                                color: Colors.black,
                                 fontFeatures: AppTypography.tabularFigures,
                               ),
                             ),
                           ),
                           SizedBox(
-                            width: 56,
+                            width: 60,
                             child: Text(
-                              it.price.toStringAsFixed(2),
+                              '₹${it.price.toStringAsFixed(2)}',
                               textAlign: TextAlign.right,
                               style: const TextStyle(
                                 fontFamily: 'Courier',
-                                fontSize: 11,
+                                fontSize: 10.5,
+                                color: Colors.black87,
                                 fontFeatures: AppTypography.tabularFigures,
                               ),
                             ),
                           ),
                           SizedBox(
-                            width: 64,
+                            width: 68,
                             child: Text(
-                              it.lineTotal.toStringAsFixed(2),
+                              '₹${it.lineTotal.toStringAsFixed(2)}',
                               textAlign: TextAlign.right,
                               style: const TextStyle(
                                 fontFamily: 'Courier',
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
+                                color: Colors.black,
                                 fontFeatures: AppTypography.tabularFigures,
                               ),
                             ),
@@ -245,7 +260,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 1),
                           child: Text(
                             '  Disc: -₹${it.discount.toStringAsFixed(2)}',
-                            style: TextStyle(fontFamily: 'Courier', fontSize: 10, color: Colors.grey.shade700),
+                            style: const TextStyle(fontFamily: 'Courier', fontSize: 10, color: Colors.black87),
                           ),
                         ),
                     ],
@@ -253,25 +268,63 @@ class PosThermalReceiptPreview extends StatelessWidget {
                 );
               }),
 
+              const Divider(thickness: 1.0, color: Colors.black87),
+
+              // Total Number of Items & Total Qty Row
+              _receiptRow(
+                'Total Items: ${items.length}',
+                'Total Qty: ${items.fold<int>(0, (sum, it) => sum + it.qty)}',
+                isBold: true,
+              ),
               const Divider(thickness: 0.8, color: Colors.black54),
 
               // Calculations
               _receiptRow('Subtotal :', AppFormatters.money(sale.subtotal, currency: "INR")),
               if (sale.discountTotal > 0)
                 _receiptRow('Discount :', '-${AppFormatters.money(sale.discountTotal, currency: "INR")}'),
-              if (sale.taxTotal > 0) ...[
-                _receiptRow('CGST (9%):', AppFormatters.money(sale.taxTotal / 2, currency: "INR")),
-                _receiptRow('SGST (9%):', AppFormatters.money(sale.taxTotal / 2, currency: "INR")),
-              ],
+              if (sale.cgstTotal > 0)
+                _receiptRow('CGST     :', AppFormatters.money(sale.cgstTotal, currency: "INR")),
+              if (sale.sgstTotal > 0)
+                _receiptRow('SGST     :', AppFormatters.money(sale.sgstTotal, currency: "INR")),
+              if (sale.igstTotal > 0)
+                _receiptRow('IGST     :', AppFormatters.money(sale.igstTotal, currency: "INR")),
+              if (sale.taxTotal > 0 && sale.cgstTotal == 0 && sale.sgstTotal == 0 && sale.igstTotal == 0)
+                _receiptRow('Tax Total:', AppFormatters.money(sale.taxTotal, currency: "INR")),
               if (sale.roundOff != 0)
-                _receiptRow('Round-Off:', sale.roundOff.toStringAsFixed(2)),
-              const Divider(thickness: 0.8, color: Colors.black54),
-              _receiptRow(
-                'GRAND TOTAL:',
-                AppFormatters.money(sale.total, currency: "INR"),
-                isBold: true,
-                fontSize: 13,
+                _receiptRow('Round-Off:', AppFormatters.money(sale.roundOff, currency: "INR")),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF111827),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'GRAND TOTAL:',
+                      style: TextStyle(
+                        fontFamily: 'Courier',
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      AppFormatters.money(sale.total, currency: "INR"),
+                      style: const TextStyle(
+                        fontFamily: 'Courier',
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        fontFeatures: AppTypography.tabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(height: 4),
               _receiptRow('Pay Mode   :', sale.paymentMethod.name.toUpperCase()),
               _receiptRow('Paid Amount:', AppFormatters.money(sale.paid, currency: "INR")),
               if (sale.changeAmount > 0)
@@ -282,20 +335,24 @@ class PosThermalReceiptPreview extends StatelessWidget {
               const SizedBox(height: 8),
               const Divider(thickness: 1.2, color: Colors.black87),
               const SizedBox(height: 4),
-              const Text(
-                'Improving Agriculture,\nImproving lives.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Courier',
-                  fontSize: 10,
-                  fontStyle: FontStyle.italic,
+              if (slogan.trim().isNotEmpty)
+                Text(
+                  slogan,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Courier',
+                    fontSize: 10,
+                    fontStyle: FontStyle.italic,
+                    color: Colors.black87,
+                  ),
                 ),
-              ),
               const SizedBox(height: 4),
-              const Text(
-                'Goods once sold will not be\ntaken back or exchanged.',
+              Text(
+                (footerText != null && footerText!.trim().isNotEmpty)
+                    ? footerText!.trim()
+                    : 'Goods once sold will not be\ntaken back or exchanged.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Courier', fontSize: 10),
+                style: const TextStyle(fontFamily: 'Courier', fontSize: 10, color: Colors.black87),
               ),
               const SizedBox(height: 10),
 
@@ -348,6 +405,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
@@ -355,15 +413,21 @@ class PosThermalReceiptPreview extends StatelessWidget {
               fontFamily: 'Courier',
               fontSize: fontSize,
               fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              color: Colors.black,
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: 'Courier',
-              fontSize: fontSize,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-              fontFeatures: AppTypography.tabularFigures,
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontFamily: 'Courier',
+                fontSize: fontSize,
+                fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+                color: Colors.black,
+                fontFeatures: AppTypography.tabularFigures,
+              ),
             ),
           ),
         ],

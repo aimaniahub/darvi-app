@@ -148,6 +148,7 @@ class PosInvoicePreviewView extends StatelessWidget {
                     address: profile?.address ?? '#2 Totad Bldg, Gokul Rd, Hubli 580030',
                     gstin: profile?.gstin ?? '29BKZPA0053M1ZQ',
                     phone: profile?.phone ?? '9986890777',
+                    slogan: profile?.businessSlogan ?? 'Improving Agriculture, Improving lives.',
                     footerText: profile?.invoiceFooter,
                   );
                 },

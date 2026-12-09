@@ -52,6 +52,7 @@ class _InvoiceDetailView extends StatelessWidget {
             address: profile.address,
             gstin: profile.gstin,
             phone: profile.phone,
+            slogan: profile.businessSlogan,
             footerText: profile.invoiceFooter,
           ),
         ),

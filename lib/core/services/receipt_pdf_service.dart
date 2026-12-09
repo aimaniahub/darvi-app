@@ -187,11 +187,11 @@ class ReceiptPdfService {
                       ),
                       pw.Padding(
                         padding: const pw.EdgeInsets.only(bottom: 3),
-                        child: pw.Text('Rate', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                        child: pw.Text('Rate (Rs.)', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
                       ),
                       pw.Padding(
                         padding: const pw.EdgeInsets.only(bottom: 3),
-                        child: pw.Text('Amt', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                        child: pw.Text('Amt (Rs.)', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
                       ),
                     ],
                   ),
@@ -208,11 +208,11 @@ class ReceiptPdfService {
                         ),
                         pw.Padding(
                           padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-                          child: pw.Text(item.priceSnapshot.toStringAsFixed(2), textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8.5)),
+                          child: pw.Text('Rs.${item.priceSnapshot.toStringAsFixed(2)}', textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 8.5)),
                         ),
                         pw.Padding(
                           padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-                          child: pw.Text(item.lineTotal.toStringAsFixed(2), textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                          child: pw.Text('Rs.${item.lineTotal.toStringAsFixed(2)}', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
                         ),
                       ],
                     ),
@@ -220,16 +220,23 @@ class ReceiptPdfService {
                 ],
               ),
               pw.Divider(thickness: 0.5),
-              _buildRow('Subtotal', '${sale.subtotal.toStringAsFixed(2)} $currency'),
+              _buildRow(
+                'Total Items: ${items.length}',
+                'Total Qty: ${items.fold<int>(0, (sum, item) => sum + item.qty)}',
+                isBold: true,
+                fontSize: 8.5,
+              ),
+              pw.Divider(thickness: 0.5),
+              _buildRow('Subtotal', 'Rs.${sale.subtotal.toStringAsFixed(2)}'),
               if (sale.discountTotal > 0)
-                _buildRow('Discount', '-${sale.discountTotal.toStringAsFixed(2)} $currency'),
+                _buildRow('Discount', '-Rs.${sale.discountTotal.toStringAsFixed(2)}'),
               if (sale.taxTotal > 0)
-                _buildRow('Tax', '${sale.taxTotal.toStringAsFixed(2)} $currency'),
+                _buildRow('Tax', 'Rs.${sale.taxTotal.toStringAsFixed(2)}'),
               pw.Divider(thickness: 0.8),
-              _buildRow('TOTAL', '${sale.total.toStringAsFixed(2)} $currency', isBold: true, fontSize: 11),
-              _buildRow('Paid', '${sale.paid.toStringAsFixed(2)} $currency'),
+              _buildRow('TOTAL', 'Rs.${sale.total.toStringAsFixed(2)}', isBold: true, fontSize: 11),
+              _buildRow('Paid', 'Rs.${sale.paid.toStringAsFixed(2)}'),
               if (sale.changeAmount > 0)
-                _buildRow('Change', '${sale.changeAmount.toStringAsFixed(2)} $currency'),
+                _buildRow('Change', 'Rs.${sale.changeAmount.toStringAsFixed(2)}'),
               finalDue(sale, currency),
               pw.SizedBox(height: 8),
               if (footer.isNotEmpty)
@@ -278,7 +285,7 @@ class ReceiptPdfService {
   pw.Widget finalDue(SaleView sale, String currency) {
     final due = sale.total - sale.paid;
     if (due <= 0) return pw.SizedBox();
-    return _buildRow('Balance Due', '${due.toStringAsFixed(2)} $currency', isBold: true);
+    return _buildRow('Balance Due', 'Rs.${due.toStringAsFixed(2)}', isBold: true);
   }
 
   /// Print directly through OS System Spooler / Print Service (Universal on any device)
@@ -313,6 +320,33 @@ class ReceiptPdfService {
     );
   }
 
+  Future<Uint8List?> _loadLogoEscPosBytes(String? logoPath, int paperDotsWidth) async {
+    try {
+      Uint8List? rawBytes;
+      if (logoPath != null &&
+          logoPath.trim().isNotEmpty &&
+          !logoPath.startsWith('assets/')) {
+        final file = File(logoPath);
+        if (await file.exists()) {
+          rawBytes = await file.readAsBytes();
+        }
+      }
+      if (rawBytes == null) {
+        final asset = (logoPath != null && logoPath.startsWith('assets/'))
+            ? logoPath
+            : 'assets/darvi_logo.png';
+        final data = await rootBundle.load(asset);
+        rawBytes = data.buffer.asUint8List();
+      }
+      return await EscPosGenerator.rasterizePngForEscPos(
+        rawBytes,
+        maxWidth: paperDotsWidth,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Print to hardware thermal printer via ESC/POS command stream (Bluetooth or Clenter App)
   Future<bool> printThermalReceipt({
     required SaleView sale,
@@ -323,6 +357,7 @@ class ReceiptPdfService {
     required String phone,
     required String receiptSlogan,
     required String receiptTerms,
+    String? logoPath,
     String? customerName,
     String? customerPhone,
     String? customerAddress,
@@ -333,6 +368,10 @@ class ReceiptPdfService {
     ReceiptPaperWidth paperWidth = ReceiptPaperWidth.mm58,
   }) async {
     final int width = paperWidth == ReceiptPaperWidth.mm80 ? 48 : 32;
+    final logoBytes = await _loadLogoEscPosBytes(
+      logoPath,
+      paperWidth == ReceiptPaperWidth.mm80 ? 400 : 288,
+    );
     final Uint8List receiptBytes = EscPosGenerator.buildDarviReceipt(
       sale: sale,
       items: items,
@@ -350,6 +389,7 @@ class ReceiptPdfService {
       igst: igst,
       roundOff: roundOff,
       width: width,
+      logoRasterBytes: logoBytes,
     );
 
     if (_thermalPrinterService.isClenterConnected) {

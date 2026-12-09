@@ -47,9 +47,15 @@ class EscPosGenerator {
     return textLine('=' * width);
   }
 
-  /// Converts a text line to ASCII/Latin1 bytes with newline
+  /// Converts a text line to ASCII/Latin1 bytes with newline (sanitizing ₹ -> Rs.)
   static List<int> textLine(String text) {
-    return [...latin1.encode(text), 0x0A];
+    final sanitized = text
+        .replaceAll('₹', 'Rs.')
+        .replaceAll('•', '-')
+        .replaceAll('—', '-')
+        .replaceAll('–', '-');
+    final bytes = sanitized.codeUnits.map((c) => (c >= 0x20 && c <= 0xFF) ? c : 0x3F).toList();
+    return [...bytes, 0x0A];
   }
 
   /// Formats two strings left and right justified within the given column width
@@ -93,14 +99,16 @@ class EscPosGenerator {
     final List<int> bytes = [];
 
     // Line 1: Item Name
+    bytes.addAll(boldOn);
     bytes.addAll(textLine(name.length > width ? name.substring(0, width) : name));
+    bytes.addAll(boldOff);
 
-    // Line 2: Qty x Unit Price (with discount note if any) and Line Total
-    String qtyPriceStr = '  $qty x ${price.toStringAsFixed(2)}';
+    // Line 2: Qty x Rs.UnitPrice (with discount note if any) and Rs.LineTotal
+    String qtyPriceStr = '  $qty x Rs.${price.toStringAsFixed(2)}';
     if (discount > 0) {
-      qtyPriceStr += ' (-${discount.toStringAsFixed(2)})';
+      qtyPriceStr += ' (-Rs.${discount.toStringAsFixed(2)})';
     }
-    final totalStr = lineTotal.toStringAsFixed(2);
+    final totalStr = 'Rs.${lineTotal.toStringAsFixed(2)}';
     final row = formatTwoColumns(qtyPriceStr, totalStr, width: width);
     bytes.addAll(textLine(row));
 
@@ -191,7 +199,9 @@ class EscPosGenerator {
 
     // 4. Line Items Table
     b.addAll(doubleDivider(width));
-    b.addAll(textLine(formatTwoColumns('Item Description', 'Total (INR)', width: width)));
+    b.addAll(boldOn);
+    b.addAll(textLine(formatTwoColumns('Item Description', 'Total (Rs.)', width: width)));
+    b.addAll(boldOff);
     b.addAll(divider('-', width));
 
     for (final item in items) {
@@ -208,42 +218,50 @@ class EscPosGenerator {
     }
 
     // 5. Totals & Tax Breakdown
+    final int totalQty = items.fold<int>(0, (sum, item) => sum + item.qty);
     b.addAll(divider('-', width));
-    b.addAll(textLine(formatTwoColumns('Subtotal:', sale.subtotal.toStringAsFixed(2), width: width)));
+    b.addAll(boldOn);
+    b.addAll(textLine(formatTwoColumns('Total Items: ${items.length}', 'Total Qty: $totalQty', width: width)));
+    b.addAll(boldOff);
+    b.addAll(divider('-', width));
+    b.addAll(textLine(formatTwoColumns('Subtotal:', 'Rs.${sale.subtotal.toStringAsFixed(2)}', width: width)));
 
     if (sale.discountTotal > 0) {
-      b.addAll(textLine(formatTwoColumns('Discount:', '-${sale.discountTotal.toStringAsFixed(2)}', width: width)));
+      b.addAll(textLine(formatTwoColumns('Discount:', '-Rs.${sale.discountTotal.toStringAsFixed(2)}', width: width)));
     }
 
     if (cgst > 0) {
-      b.addAll(textLine(formatTwoColumns('CGST:', cgst.toStringAsFixed(2), width: width)));
+      b.addAll(textLine(formatTwoColumns('CGST:', 'Rs.${cgst.toStringAsFixed(2)}', width: width)));
     }
     if (sgst > 0) {
-      b.addAll(textLine(formatTwoColumns('SGST:', sgst.toStringAsFixed(2), width: width)));
+      b.addAll(textLine(formatTwoColumns('SGST:', 'Rs.${sgst.toStringAsFixed(2)}', width: width)));
     }
     if (igst > 0) {
-      b.addAll(textLine(formatTwoColumns('IGST:', igst.toStringAsFixed(2), width: width)));
+      b.addAll(textLine(formatTwoColumns('IGST:', 'Rs.${igst.toStringAsFixed(2)}', width: width)));
     }
     if (sale.taxTotal > 0 && cgst == 0 && sgst == 0 && igst == 0) {
-      b.addAll(textLine(formatTwoColumns('Tax Total:', sale.taxTotal.toStringAsFixed(2), width: width)));
+      b.addAll(textLine(formatTwoColumns('Tax Total:', 'Rs.${sale.taxTotal.toStringAsFixed(2)}', width: width)));
     }
 
     if (roundOff != 0) {
-      b.addAll(textLine(formatTwoColumns('Round Off:', roundOff.toStringAsFixed(2), width: width)));
+      b.addAll(textLine(formatTwoColumns('Round Off:', 'Rs.${roundOff.toStringAsFixed(2)}', width: width)));
     }
 
-    b.addAll(divider('-', width));
+    b.addAll(doubleDivider(width));
     b.addAll(boldOn);
-    b.addAll(textLine(formatTwoColumns('GRAND TOTAL:', 'INR ${sale.total.toStringAsFixed(2)}', width: width)));
-    b.addAll(textLine(formatTwoColumns('PAID AMOUNT:', 'INR ${sale.paid.toStringAsFixed(2)}', width: width)));
+    b.addAll(doubleHeightOn);
+    b.addAll(textLine(formatTwoColumns('GRAND TOTAL:', 'Rs.${sale.total.toStringAsFixed(2)}', width: width)));
+    b.addAll(textNormal);
+    b.addAll(boldOn);
+    b.addAll(textLine(formatTwoColumns('PAID AMOUNT:', 'Rs.${sale.paid.toStringAsFixed(2)}', width: width)));
 
     if (sale.changeAmount > 0) {
-      b.addAll(textLine(formatTwoColumns('CHANGE RETURN:', 'INR ${sale.changeAmount.toStringAsFixed(2)}', width: width)));
+      b.addAll(textLine(formatTwoColumns('CHANGE RETURN:', 'Rs.${sale.changeAmount.toStringAsFixed(2)}', width: width)));
     }
 
     final double due = sale.total - sale.paid;
     if (due > 0) {
-      b.addAll(textLine(formatTwoColumns('BALANCE DUE:', 'INR ${due.toStringAsFixed(2)}', width: width)));
+      b.addAll(textLine(formatTwoColumns('BALANCE DUE:', 'Rs.${due.toStringAsFixed(2)}', width: width)));
     }
     b.addAll(boldOff);
 
@@ -285,7 +303,7 @@ class EscPosGenerator {
   /// Converts a PNG image into ESC/POS GS v 0 monochrome raster bytes for 58mm/80mm printers.
   static Future<Uint8List?> rasterizePngForEscPos(
     Uint8List pngBytes, {
-    int maxWidth = 192,
+    int maxWidth = 288,
   }) async {
     try {
       final codec = await ui.instantiateImageCodec(pngBytes, targetWidth: maxWidth);
@@ -318,9 +336,15 @@ class EscPosGenerator {
               final bl = rgba[idx + 2];
               final a = rgba[idx + 3];
               // Composite over white background
-              final lum = (0.299 * r + 0.587 * g + 0.114 * bl);
-              final effectiveLum = lum * (a / 255.0) + 255.0 * (1.0 - a / 255.0);
-              if (effectiveLum < 165) {
+              final alpha = a / 255.0;
+              final er = (r * alpha + 255.0 * (1.0 - alpha)).round();
+              final eg = (g * alpha + 255.0 * (1.0 - alpha)).round();
+              final eb = (bl * alpha + 255.0 * (1.0 - alpha)).round();
+              final effectiveLum = 0.299 * er + 0.587 * eg + 0.114 * eb;
+              final maxC = er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb);
+              final minC = er < eg ? (er < eb ? er : eb) : (eg < eb ? eg : eb);
+              // Render dark pixels AND saturated colored pixels (e.g. brand green) as solid black
+              if (effectiveLum < 218 || (maxC - minC) > 35) {
                 slice |= (1 << (7 - bit));
               }
             }

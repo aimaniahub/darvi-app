@@ -269,6 +269,10 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     emit(state.copyWith(loading: true, clearError: true));
     try {
       await _employeeRepository.setEmployeeStatus(id, isActive);
+      final updated = await _employeeRepository.getEmployee(id);
+      if (updated != null) {
+        unawaited(SupabaseSyncService().pushEmployee(updated));
+      }
       await load();
     } on AppException catch (err) {
       emit(state.copyWith(loading: false, error: err.message));
@@ -290,7 +294,9 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     try {
       final emp = await _employeeRepository.getEmployee(employeeId);
       if (emp == null) throw AppException('Employee record not found');
-      await _employeeRepository.upsertEmployee(emp.copyWith(role: newRole));
+      final updated = emp.copyWith(role: newRole);
+      await _employeeRepository.upsertEmployee(updated);
+      unawaited(SupabaseSyncService().pushEmployee(updated));
       await load();
     } on AppException catch (err) {
       emit(state.copyWith(loading: false, error: err.message));

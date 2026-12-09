@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -449,16 +450,40 @@ class PosCubit extends Cubit<PosState> {
   final AccountRepository? _accountRepository;
   final ThermalPrinterService _thermalPrinterService;
   Uint8List? _cachedLogoRasterBytes;
+  String? _cachedLogoPath;
+  ReceiptPaperWidth? _cachedPaperWidth;
 
-  Future<Uint8List?> _getLogoEscPosBytes() async {
-    if (_cachedLogoRasterBytes != null) return _cachedLogoRasterBytes;
+  Future<Uint8List?> _getLogoEscPosBytes({String? logoPath}) async {
+    final resolvedPath = (logoPath != null && logoPath.trim().isNotEmpty)
+        ? logoPath.trim()
+        : 'assets/darvi_logo.png';
+    if (_cachedLogoRasterBytes != null &&
+        _cachedLogoPath == resolvedPath &&
+        _cachedPaperWidth == state.paperWidth) {
+      return _cachedLogoRasterBytes;
+    }
     try {
-      final data = await rootBundle.load('assets/darvi_logo.png');
+      Uint8List? rawBytes;
+      if (!resolvedPath.startsWith('assets/')) {
+        final file = File(resolvedPath);
+        if (await file.exists()) {
+          rawBytes = await file.readAsBytes();
+        }
+      }
+      if (rawBytes == null) {
+        final assetPath = resolvedPath.startsWith('assets/')
+            ? resolvedPath
+            : 'assets/darvi_logo.png';
+        final data = await rootBundle.load(assetPath);
+        rawBytes = data.buffer.asUint8List();
+      }
       final raster = await EscPosGenerator.rasterizePngForEscPos(
-        data.buffer.asUint8List(),
-        maxWidth: state.paperWidth == ReceiptPaperWidth.mm80 ? 240 : 184,
+        rawBytes,
+        maxWidth: state.paperWidth == ReceiptPaperWidth.mm80 ? 400 : 288,
       );
       _cachedLogoRasterBytes = raster;
+      _cachedLogoPath = resolvedPath;
+      _cachedPaperWidth = state.paperWidth;
       return raster;
     } catch (_) {
       return null;
@@ -1251,9 +1276,19 @@ class PosCubit extends Cubit<PosState> {
     emit(state.copyWith(receiptProcessing: true, clearError: true));
     try {
       final settings = await _settingsRepository.getSettings();
-      final storeName = settings.storeName.isNotEmpty ? settings.storeName : 'Darvi Group Agri Tech';
-      final header = settings.receiptHeader.isNotEmpty ? settings.receiptHeader : '#2 Totad Building, Arjun Vihar, Gokul Road, Hubli 580030';
-      final footer = settings.receiptFooter.isNotEmpty ? settings.receiptFooter : 'Goods once sold will not be taken back.';
+      final profile = await _settingsRepository.getBusinessProfile();
+      final storeName = profile.businessName.isNotEmpty
+          ? profile.businessName
+          : (settings.storeName.isNotEmpty ? settings.storeName : 'Darvi Group Agri Tech');
+      final header = profile.address.isNotEmpty
+          ? profile.address
+          : (settings.receiptHeader.isNotEmpty ? settings.receiptHeader : '#2 Totad Building, Arjun Vihar, Gokul Road, Hubli 580030');
+      final footer = profile.invoiceFooter.isNotEmpty
+          ? profile.invoiceFooter
+          : (settings.receiptFooter.isNotEmpty ? settings.receiptFooter : 'Goods once sold will not be taken back.');
+      final gstin = profile.gstin.isNotEmpty ? profile.gstin : '29BKZPA0053M1ZQ';
+      final phone = profile.phone.isNotEmpty ? profile.phone : '9986890777';
+      final slogan = profile.businessSlogan.isNotEmpty ? profile.businessSlogan : 'Improving Agriculture, Improving lives.';
 
       final resolvedCustName = (state.lastCustomerName ?? state.customerNameInput).trim().isNotEmpty
           ? (state.lastCustomerName ?? state.customerNameInput).trim()
@@ -1268,7 +1303,7 @@ class PosCubit extends Cubit<PosState> {
       if (state.printTransportMode == PrintTransportMode.clenterClient) {
         // Mode 1: Cleanter companion app (HTTP JSON / Socket)
         final int cols = state.paperWidth == ReceiptPaperWidth.mm80 ? 48 : 32;
-        final logoBytes = await _getLogoEscPosBytes();
+        final logoBytes = await _getLogoEscPosBytes(logoPath: profile.logoPath);
         final bytes = EscPosGenerator.buildDarviReceipt(
           sale: detail.sale,
           items: detail.items,
@@ -1276,10 +1311,10 @@ class PosCubit extends Cubit<PosState> {
           customerPhone: resolvedCustPhone,
           customerAddress: resolvedCustAddress,
           businessName: storeName,
-          gstin: '29BKZPA0053M1ZQ',
+          gstin: gstin,
           address: header,
-          phone: '9986890777',
-          receiptSlogan: 'Improving Agriculture, Improving lives.',
+          phone: phone,
+          receiptSlogan: slogan,
           receiptTerms: footer,
           cgst: detail.sale.cgstTotal,
           sgst: detail.sale.sgstTotal,
@@ -1297,7 +1332,7 @@ class PosCubit extends Cubit<PosState> {
           'reference': detail.sale.invoiceNo,
           'content': [
             {'type': 'text', 'value': storeName, 'align': 'center', 'bold': true, 'size': 'double'},
-            {'type': 'text', 'value': 'GSTIN: 29BKZPA0053M1ZQ', 'align': 'center'},
+            {'type': 'text', 'value': 'GSTIN: $gstin', 'align': 'center'},
             {'type': 'text', 'value': header, 'align': 'center'},
             {'type': 'divider'},
             {'type': 'text', 'value': 'Invoice: ${detail.sale.invoiceNo}', 'bold': true},
@@ -1496,8 +1531,9 @@ class PosCubit extends Cubit<PosState> {
     emit(state.copyWith(receiptProcessing: true, clearError: true));
     try {
       final settings = await _settingsRepository.getSettings();
+      final profile = await _settingsRepository.getBusinessProfile();
       final int cols = state.paperWidth == ReceiptPaperWidth.mm80 ? 48 : 32;
-      final logoBytes = await _getLogoEscPosBytes();
+      final logoBytes = await _getLogoEscPosBytes(logoPath: profile.logoPath);
       final resolvedCustName = (state.lastCustomerName ?? state.customerNameInput).trim().isNotEmpty
           ? (state.lastCustomerName ?? state.customerNameInput).trim()
           : state.selectedCustomer?.name;
@@ -1513,14 +1549,14 @@ class PosCubit extends Cubit<PosState> {
         customerName: resolvedCustName,
         customerPhone: resolvedCustPhone,
         customerAddress: resolvedCustAddress,
-        businessName: 'Darvi Group Agri Tech',
-        gstin: '29BKZPA0053M1ZQ',
-        address: '#2 Totad Building, Arjun Vihar, Gokul Road, Hubli 580030',
-        phone: '9986890777',
-        receiptSlogan: 'Improving Agriculture, Improving lives.',
-        receiptTerms: settings.receiptFooter.isNotEmpty
-            ? settings.receiptFooter
-            : 'Goods once sold will not be taken back.',
+        businessName: profile.businessName.isNotEmpty ? profile.businessName : 'Darvi Group Agri Tech',
+        gstin: profile.gstin.isNotEmpty ? profile.gstin : '29BKZPA0053M1ZQ',
+        address: profile.address.isNotEmpty ? profile.address : '#2 Totad Building, Arjun Vihar, Gokul Road, Hubli 580030',
+        phone: profile.phone.isNotEmpty ? profile.phone : '9986890777',
+        receiptSlogan: profile.businessSlogan.isNotEmpty ? profile.businessSlogan : 'Improving Agriculture, Improving lives.',
+        receiptTerms: profile.invoiceFooter.isNotEmpty
+            ? profile.invoiceFooter
+            : (settings.receiptFooter.isNotEmpty ? settings.receiptFooter : 'Goods once sold will not be taken back.'),
         cgst: detail.sale.cgstTotal,
         sgst: detail.sale.sgstTotal,
         igst: detail.sale.igstTotal,

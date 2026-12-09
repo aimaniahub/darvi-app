@@ -78,6 +78,61 @@ class SupabaseSyncService implements SyncService {
     if (client == null || db == null) return;
 
     try {
+      // 0. Sync Workspace / Business Profile & App Settings
+      final wsRow = await client.from('workspaces').select().eq('id', 1).maybeSingle();
+      if (wsRow != null) {
+        await db.customStatement('''
+          UPDATE workspaces
+          SET business_name = COALESCE(NULLIF(?, ''), business_name),
+              gstin = COALESCE(NULLIF(?, ''), gstin),
+              address = COALESCE(NULLIF(?, ''), address),
+              phone = COALESCE(NULLIF(?, ''), phone),
+              email = COALESCE(NULLIF(?, ''), email),
+              state = COALESCE(NULLIF(?, ''), state),
+              state_code = COALESCE(NULLIF(?, ''), state_code),
+              receipt_slogan = COALESCE(NULLIF(?, ''), receipt_slogan),
+              receipt_terms = COALESCE(NULLIF(?, ''), receipt_terms),
+              invoice_prefix = COALESCE(NULLIF(?, ''), invoice_prefix),
+              logo_path = COALESCE(NULLIF(?, ''), logo_path),
+              paper_width_mm = COALESCE(?, paper_width_mm),
+              reprint_count = COALESCE(?, reprint_count)
+          WHERE id = 1
+        ''', [
+          wsRow['name']?.toString(),
+          wsRow['gstin']?.toString(),
+          wsRow['address']?.toString(),
+          wsRow['phone']?.toString(),
+          wsRow['email']?.toString(),
+          wsRow['state']?.toString(),
+          wsRow['state_code']?.toString(),
+          wsRow['receipt_slogan']?.toString(),
+          wsRow['receipt_terms']?.toString(),
+          wsRow['invoice_prefix']?.toString(),
+          wsRow['logo_path']?.toString(),
+          (wsRow['paper_width_mm'] as num?)?.toInt(),
+          (wsRow['reprint_count'] as num?)?.toInt(),
+        ]);
+      }
+
+      final settingsRow = await client.from('app_settings').select().eq('workspace_id', 1).maybeSingle();
+      if (settingsRow != null) {
+        await db.into(db.appSettings).insertOnConflictUpdate(
+              AppSettingsCompanion.insert(
+                id: const Value(1),
+                storeName: Value(settingsRow['store_name']?.toString() ?? 'Darvi Group Agri Tech'),
+                currency: Value(settingsRow['currency']?.toString() ?? 'INR'),
+                taxEnabled: Value(settingsRow['tax_enabled'] as bool? ?? true),
+                taxRate: Value((settingsRow['tax_rate'] as num?)?.toDouble() ?? 0.05),
+                receiptHeader: Value(settingsRow['receipt_header']?.toString() ?? ''),
+                receiptFooter: Value(settingsRow['receipt_footer']?.toString() ?? ''),
+                language: Value(settingsRow['language']?.toString() ?? 'en'),
+                allowNegativeStock: Value(settingsRow['allow_negative_stock'] as bool? ?? false),
+                cashierPin: Value(settingsRow['cashier_pin']?.toString() ?? '1234'),
+                adminPassword: Value(settingsRow['admin_password']?.toString() ?? 'admin123'),
+              ),
+            );
+      }
+
       // 1. Sync DB-backed RBAC permissions
       final permRows = await client.from('role_permissions').select().eq('workspace_id', 1);
       if (permRows.isNotEmpty) {
@@ -530,6 +585,55 @@ class SupabaseSyncService implements SyncService {
       }
     } catch (e) {
       debugPrint('Supabase pushCustomer skipped: $e');
+    }
+  }
+
+  Future<void> pushBusinessProfile(BusinessProfileModel profile) async {
+    final client = _client;
+    if (client == null) return;
+    try {
+      await client.from('workspaces').upsert({
+        'id': profile.workspaceId,
+        'name': profile.businessName.trim(),
+        'gstin': profile.gstin.trim(),
+        'address': profile.address.trim(),
+        'phone': profile.phone.trim(),
+        'email': profile.email.trim(),
+        'state': profile.state.trim(),
+        'state_code': profile.stateCode.trim(),
+        'receipt_slogan': profile.businessSlogan.trim(),
+        'receipt_terms': profile.invoiceFooter.trim(),
+        'invoice_prefix': profile.invoicePrefix.trim(),
+        'logo_path': profile.logoPath.trim(),
+        'paper_width_mm': profile.paperWidthMm,
+        'reprint_count': profile.reprintCount,
+      });
+    } catch (e) {
+      debugPrint('Supabase pushBusinessProfile skipped: $e');
+    }
+  }
+
+  Future<void> pushAppSettings(AppSettingsModel settings) async {
+    final client = _client;
+    if (client == null) return;
+    try {
+      await client.from('app_settings').upsert({
+        'id': 1,
+        'workspace_id': 1,
+        'store_name': settings.storeName.trim(),
+        'currency': settings.currency.trim(),
+        'tax_enabled': settings.taxEnabled,
+        'tax_rate': settings.taxRate,
+        'receipt_header': settings.receiptHeader,
+        'receipt_footer': settings.receiptFooter,
+        'language': settings.language,
+        'allow_negative_stock': settings.allowNegativeStock,
+        'cashier_pin': settings.cashierPin,
+        'admin_password': settings.adminPassword,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (e) {
+      debugPrint('Supabase pushAppSettings skipped: $e');
     }
   }
 }
