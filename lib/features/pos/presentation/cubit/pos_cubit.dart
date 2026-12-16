@@ -80,7 +80,7 @@ class PosState extends Equatable {
     this.connectedPrinterName,
     this.printerStatusMessage,
     this.productBatches = const {},
-    this.printTransportMode = PrintTransportMode.clenterClient,
+    this.printTransportMode = PrintTransportMode.bluetoothDirect,
     this.paperWidth = ReceiptPaperWidth.mm58,
     this.autoPrintOnCheckout = false,
     this.isClenterConnected = false,
@@ -439,7 +439,42 @@ class PosCubit extends Cubit<PosState> {
         super(PosState(
           employeeId: initialEmployeeId,
           cashierName: initialCashierName ?? 'Cashier 1',
-        ));
+        )) {
+    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'all', 'products', 'categories', 'customers', 'sales'}.contains(table)) {
+        _reloadCatalogSilently();
+      }
+    });
+  }
+
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
+
+  Future<void> _reloadCatalogSilently() async {
+    try {
+      final categories = await _productRepository.getCategories();
+      final products = await _productRepository.getProducts(filter: state.filter);
+      final popular = await _productRepository.getPopularProducts();
+      final customers = await _partyRepository.getCustomers();
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            categories: categories,
+            products: products,
+            filteredProducts: products,
+            popularProducts: popular,
+            customers: customers,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
 
   final ProductRepository _productRepository;
   final SalesRepository _salesRepository;
@@ -479,7 +514,8 @@ class PosCubit extends Cubit<PosState> {
       }
       final raster = await EscPosGenerator.rasterizePngForEscPos(
         rawBytes,
-        maxWidth: state.paperWidth == ReceiptPaperWidth.mm80 ? 400 : 288,
+        maxWidth: state.paperWidth == ReceiptPaperWidth.mm80 ? 512 : 368,
+        maxHeight: state.paperWidth == ReceiptPaperWidth.mm80 ? 200 : 160,
       );
       _cachedLogoRasterBytes = raster;
       _cachedLogoPath = resolvedPath;

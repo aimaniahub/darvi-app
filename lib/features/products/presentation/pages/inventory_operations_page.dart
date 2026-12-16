@@ -8,6 +8,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../domain/entities/app_entities.dart';
 import '../cubit/products_cubit.dart';
+import '../widgets/bulk_inventory_dialog.dart';
 
 class InventoryOperationsPage extends StatelessWidget {
   const InventoryOperationsPage({super.key});
@@ -79,9 +80,23 @@ class _InventoryOperationsViewState extends State<_InventoryOperationsView>
             subtitle: 'Real-time inventory levels, FIFO/FEFO batches & stock ledger',
             actions: [
               IconButton(
+                tooltip: 'Bulk Stock-In / Import',
+                icon: const Icon(TablerIcons.packages, color: AppColors.primary),
+                onPressed: () {
+                  final cubit = context.read<ProductsCubit>();
+                  showDialog(
+                    context: context,
+                    builder: (_) => BlocProvider.value(
+                      value: cubit,
+                      child: const BulkInventoryDialog(initialTab: 0),
+                    ),
+                  );
+                },
+              ),
+              IconButton(
                 tooltip: 'Refresh Ledger',
                 icon: const Icon(TablerIcons.refresh, color: AppColors.textPrimary),
-                onPressed: () => context.read<ProductsCubit>().load(),
+                onPressed: () => context.read<ProductsCubit>().load(syncRemote: true),
               ),
             ],
             bottom: TabBar(
@@ -151,7 +166,7 @@ class _InventoryOperationsViewState extends State<_InventoryOperationsView>
     }
 
     return RefreshIndicator(
-      onRefresh: () => context.read<ProductsCubit>().load(),
+      onRefresh: () => context.read<ProductsCubit>().load(syncRemote: true),
       child: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
@@ -463,7 +478,7 @@ class _InventoryOperationsViewState extends State<_InventoryOperationsView>
           selectedFilterId: _selectedBatchFilter,
           onFilterSelected: (id) => setState(() => _selectedBatchFilter = id),
           onClearFilters: () => setState(() => _selectedBatchFilter = 'all'),
-          onRefresh: () => context.read<ProductsCubit>().load(),
+          onRefresh: () => context.read<ProductsCubit>().load(syncRemote: true),
         ),
         const SizedBox(height: AppSpacing.lg),
 
@@ -733,7 +748,7 @@ class _InventoryOperationsViewState extends State<_InventoryOperationsView>
             _movementSearchController.clear();
             setState(() => _selectedMovementType = 'all');
           },
-          onRefresh: () => context.read<ProductsCubit>().load(),
+          onRefresh: () => context.read<ProductsCubit>().load(syncRemote: true),
         ),
         const SizedBox(height: AppSpacing.lg),
 
@@ -956,6 +971,24 @@ class _InventoryOperationsViewState extends State<_InventoryOperationsView>
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(width: 10),
+              AppButton.primary(
+                label: 'Bulk Restock',
+                icon: TablerIcons.packages,
+                onPressed: () {
+                  final cubit = context.read<ProductsCubit>();
+                  showDialog(
+                    context: context,
+                    builder: (_) => BlocProvider.value(
+                      value: cubit,
+                      child: const BulkInventoryDialog(
+                        initialTab: 0,
+                        preloadLowStock: true,
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),

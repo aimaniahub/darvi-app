@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../../domain/repositories/repositories.dart';
 import '../local/db/app_database.dart';
 
@@ -9,6 +12,39 @@ class LocalBookingRepository implements BookingRepository {
 
   final AppDatabase db;
   final LedgerRepository ledgerRepository;
+
+  Future<void> _syncBookingRemote(int bookingId) async {
+    try {
+      final b = await getBookingById(bookingId);
+      if (b == null) return;
+      final plot = await (db.select(db.plots)..where((t) => t.id.equals(b.plotId))).getSingleOrNull();
+      final cust = await (db.select(db.customers)..where((t) => t.id.equals(b.customerId))).getSingleOrNull();
+      final insts = await getInstallments(bookingId);
+      final totalPaid = b.bookingAmount + insts.fold<double>(0.0, (s, i) => s + i.paidAmount);
+      unawaited(SupabaseSyncService().pushPlotBooking(
+        bookingNo: b.bookingNumber,
+        uniquePlotId: plot?.uniquePlotId,
+        customerPhone: cust?.phone,
+        customerName: cust?.name,
+        totalAmount: b.totalPlotValue,
+        tokenAmount: b.bookingAmount,
+        paidAmount: totalPaid,
+        status: b.status,
+        bookingDate: b.bookingDate,
+        notes: b.notes,
+        installments: insts
+            .map((i) => {
+                  'installment_no': i.installmentNumber,
+                  'due_date': i.dueDate.toIso8601String(),
+                  'amount': i.amount,
+                  'paid_amount': i.paidAmount,
+                  'status': i.status,
+                  if (i.paidDate != null) 'paid_at': i.paidDate!.toIso8601String(),
+                })
+            .toList(),
+      ));
+    } catch (_) {}
+  }
 
   @override
   Future<List<PlotBooking>> getBookings({
@@ -65,7 +101,7 @@ class LocalBookingRepository implements BookingRepository {
     int expiryDays = 7,
     String? notes,
   }) async {
-    return db.transaction(() async {
+    final bId = await db.transaction(() async {
       final plot = await (db.select(db.plots)..where((tbl) => tbl.id.equals(plotId))).getSingleOrNull();
       if (plot == null) throw StateError('Plot not found.');
       if (plot.status != 'available') {
@@ -140,6 +176,8 @@ class LocalBookingRepository implements BookingRepository {
 
       return bookingId;
     });
+    await _syncBookingRemote(bId);
+    return bId;
   }
 
   @override
@@ -187,7 +225,7 @@ class LocalBookingRepository implements BookingRepository {
     String? notes,
     required List<Map<String, dynamic>> installments,
   }) async {
-    return db.transaction(() async {
+    final bId = await db.transaction(() async {
       // 1. Strict validation: Ensure plot is NOT already booked or sold!
       final plot = await (db.select(db.plots)..where((tbl) => tbl.id.equals(plotId))).getSingleOrNull();
       if (plot == null) {
@@ -304,6 +342,8 @@ class LocalBookingRepository implements BookingRepository {
 
       return bookingId;
     });
+    await _syncBookingRemote(bId);
+    return bId;
   }
 
   @override
@@ -314,7 +354,7 @@ class LocalBookingRepository implements BookingRepository {
     String paymentMode = 'upi',
     String? referenceNo,
   }) async {
-    return db.transaction(() async {
+    await db.transaction(() async {
       final inst = await (db.select(db.bookingInstallments)..where((tbl) => tbl.id.equals(installmentId))).getSingleOrNull();
       if (inst == null) throw StateError('Installment not found.');
 
@@ -379,6 +419,10 @@ class LocalBookingRepository implements BookingRepository {
             ),
           );
     });
+    final inst = await (db.select(db.bookingInstallments)..where((t) => t.id.equals(installmentId))).getSingleOrNull();
+    if (inst != null) {
+      await _syncBookingRemote(inst.bookingId);
+    }
   }
 
   @override
@@ -388,7 +432,7 @@ class LocalBookingRepository implements BookingRepository {
     required double refundAmount,
     required int refundAccountId,
   }) async {
-    return db.transaction(() async {
+    await db.transaction(() async {
       final booking = await getBookingById(bookingId);
       if (booking == null) throw StateError('Booking not found.');
       if (booking.status == 'cancelled') throw StateError('Booking is already cancelled.');
@@ -463,6 +507,7 @@ class LocalBookingRepository implements BookingRepository {
             );
       }
     });
+    await _syncBookingRemote(bookingId);
   }
 
   @override

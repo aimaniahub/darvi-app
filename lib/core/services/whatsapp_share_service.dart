@@ -67,7 +67,7 @@ class WhatsAppShareService {
                     border: Border.all(color: const Color(0xFFA5D6A7)),
                   ),
                   child: Text(
-                    'Generates an A4 Light-Green Customer Receipt PDF (${saleDetail.sale.invoiceNo}) with company logo, details & footer, and opens WhatsApp directly for this customer.',
+                    'Enter the customer WhatsApp number to auto-open their chat with the full receipt (${saleDetail.sale.invoiceNo}), or use Share PDF to attach the A4 PDF.',
                     style: const TextStyle(fontSize: 12, color: Color(0xFF1B5E20)),
                   ),
                 ),
@@ -100,16 +100,9 @@ class WhatsAppShareService {
               onPressed: sending ? null : () => Navigator.pop(dialogCtx),
               child: const Text('Cancel'),
             ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
-              icon: sending
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(TablerIcons.brandWhatsapp, size: 18),
-              label: Text(sending ? 'Preparing PDF...' : 'Send on WhatsApp'),
+            OutlinedButton.icon(
+              icon: const Icon(TablerIcons.fileTypePdf, size: 17),
+              label: const Text('Share PDF'),
               onPressed: sending
                   ? null
                   : () async {
@@ -140,6 +133,7 @@ class WhatsAppShareService {
                         final summary = _buildShortReceiptSummary(
                           saleDetail: saleDetail,
                           storeName: profile.businessName,
+                          storePhone: profile.phone,
                           customerName: custName,
                           currency: appState.settings.currency,
                         );
@@ -150,7 +144,6 @@ class WhatsAppShareService {
                             launchedDirect = await _channel.invokeMethod<bool>(
                                   'sharePdfToWhatsApp',
                                   {
-                                    'phone': custPhone,
                                     'filePath': pdfFile.path,
                                     'text': summary,
                                   },
@@ -172,7 +165,94 @@ class WhatsAppShareService {
                         setDlgState(() => sending = false);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Failed to share receipt: $e')),
+                            SnackBar(content: Text('Failed to share PDF: $e')),
+                          );
+                        }
+                      }
+                    },
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
+              icon: sending
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(TablerIcons.brandWhatsapp, size: 18),
+              label: Text(sending ? 'Opening...' : 'Send on WhatsApp'),
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final custPhone = phoneCtrl.text.trim();
+                      final digitsOnly = custPhone.replaceAll(RegExp(r'[^0-9]'), '');
+                      if (digitsOnly.length < 10) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Enter a valid 10-digit WhatsApp number to open chat automatically.'),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+                      setDlgState(() => sending = true);
+                      try {
+                        final custName = nameCtrl.text.trim().isEmpty
+                            ? 'Walk-in Customer'
+                            : nameCtrl.text.trim();
+                        final summary = _buildShortReceiptSummary(
+                          saleDetail: saleDetail,
+                          storeName: profile.businessName,
+                          storePhone: profile.phone,
+                          customerName: custName,
+                          currency: appState.settings.currency,
+                        );
+
+                        bool openedChat = false;
+                        if (Platform.isAndroid) {
+                          try {
+                            openedChat = await _channel.invokeMethod<bool>(
+                                  'openWhatsAppChat',
+                                  {
+                                    'phone': custPhone,
+                                    'text': summary,
+                                  },
+                                ) ??
+                                false;
+                          } catch (_) {}
+                        }
+
+                        if (!openedChat) {
+                          final pdfFile = await deps.receiptPdfService.generateA4CustomerReceiptFile(
+                            sale: saleDetail.sale,
+                            items: saleDetail.items,
+                            storeName: profile.businessName,
+                            slogan: profile.businessSlogan,
+                            address: profile.address,
+                            phone: profile.phone,
+                            email: profile.email,
+                            gstin: profile.gstin,
+                            footer: profile.invoiceFooter,
+                            currency: appState.settings.currency,
+                            logoPath: profile.logoPath,
+                            customerName: custName,
+                            customerPhone: custPhone,
+                            cashierName: appState.session?.displayName ?? 'Nursery Staff',
+                          );
+                          await Share.shareXFiles(
+                            [XFile(pdfFile.path)],
+                            text: summary,
+                            subject: 'Receipt ${saleDetail.sale.invoiceNo} - ${profile.businessName}',
+                          );
+                        }
+
+                        if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                      } catch (e) {
+                        setDlgState(() => sending = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Failed to open WhatsApp: $e')),
                           );
                         }
                       }
@@ -187,24 +267,35 @@ class WhatsAppShareService {
   static String _buildShortReceiptSummary({
     required SaleDetailView saleDetail,
     required String storeName,
+    String? storePhone,
     required String customerName,
     required String currency,
   }) {
     final s = saleDetail.sale;
+    final dateStr =
+        '${s.createdAt.day.toString().padLeft(2, '0')}/${s.createdAt.month.toString().padLeft(2, '0')}/${s.createdAt.year}';
     final buf = StringBuffer()
       ..writeln('*$storeName*')
       ..writeln('Hello $customerName, thank you for your purchase!')
-      ..writeln('Invoice: *${s.invoiceNo}*')
-      ..writeln('Items (${saleDetail.items.length}):');
-    for (final item in saleDetail.items.take(5)) {
+      ..writeln('Invoice: *${s.invoiceNo}* | Date: $dateStr')
+      ..writeln('--------------------------------')
+      ..writeln('*Items (${saleDetail.items.length}):*');
+    for (final item in saleDetail.items) {
       buf.writeln('• ${item.nameSnapshot} × ${item.qty} = $currency ${item.lineTotal.toStringAsFixed(2)}');
     }
-    if (saleDetail.items.length > 5) {
-      buf.writeln('• ...and ${saleDetail.items.length - 5} more items');
+    buf.writeln('--------------------------------');
+    if (s.discountTotal > 0) {
+      buf.writeln('Discount: -$currency ${s.discountTotal.toStringAsFixed(2)}');
+    }
+    if (s.taxTotal > 0) {
+      buf.writeln('Tax/GST: $currency ${s.taxTotal.toStringAsFixed(2)}');
     }
     buf
-      ..writeln('Total Paid: *$currency ${s.total.toStringAsFixed(2)}* (${s.paymentMethod.displayName})')
-      ..writeln('Please find your A4 receipt PDF attached.');
+      ..writeln('*Total Paid: $currency ${s.total.toStringAsFixed(2)}* (${s.paymentMethod.displayName})')
+      ..writeln('');
+    if (storePhone != null && storePhone.trim().isNotEmpty) {
+      buf.writeln('For queries: $storePhone');
+    }
     return buf.toString();
   }
 }

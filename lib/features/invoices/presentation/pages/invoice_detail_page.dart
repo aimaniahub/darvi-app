@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
-import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
@@ -24,8 +23,11 @@ class InvoiceDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
+    final appCubit = context.read<AppCubit>();
+    final isAdmin = appCubit.currentRole == UserRole.admin || appCubit.currentRole == UserRole.manager;
+    final allowedEmpId = isAdmin ? null : (appCubit.state.session?.userId ?? -1);
     return BlocProvider(
-      create: (_) => InvoiceDetailCubit(deps.salesRepository)..load(saleId),
+      create: (_) => InvoiceDetailCubit(deps.salesRepository)..load(saleId, allowedEmployeeId: allowedEmpId),
       child: const _InvoiceDetailView(),
     );
   }
@@ -34,11 +36,67 @@ class InvoiceDetailPage extends StatelessWidget {
 class _InvoiceDetailView extends StatelessWidget {
   const _InvoiceDetailView();
 
+  Future<void> _reprintReceipt(BuildContext context, SaleDetailView detail) async {
+    try {
+      final deps = AppScope.of(context);
+      final settings = context.read<AppCubit>().state.settings;
+      final profile = await deps.settingsRepository.getBusinessProfile();
+      final paperWidth = profile.paperWidthMm >= 80
+          ? ReceiptPaperWidth.mm80
+          : ReceiptPaperWidth.mm58;
+
+      final thermalPrinted = await deps.receiptPdfService.printThermalReceipt(
+        sale: detail.sale,
+        items: detail.items,
+        businessName: profile.businessName,
+        gstin: profile.gstin,
+        address: profile.address,
+        phone: profile.phone,
+        receiptSlogan: profile.businessSlogan,
+        receiptTerms: profile.invoiceFooter,
+        logoPath: profile.logoPath,
+        paperWidth: paperWidth,
+      );
+
+      if (thermalPrinted) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Receipt ${detail.sale.invoiceNo} sent to thermal printer')),
+          );
+        }
+        return;
+      }
+
+      final bytes = await deps.receiptPdfService.generateReceiptBytes(
+        sale: detail.sale,
+        items: detail.items,
+        storeName: profile.businessName,
+        header: '${profile.address}\nGSTIN: ${profile.gstin} | Ph: ${profile.phone}',
+        footer: '${profile.businessSlogan}\n${profile.invoiceFooter}',
+        currency: settings.currency,
+        logoPath: profile.logoPath,
+        paperWidth: paperWidth,
+      );
+      await Printing.layoutPdf(
+        name: '${detail.sale.invoiceNo}.pdf',
+        onLayout: (_) async => bytes,
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not reprint receipt: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _showReceiptPreviewDialog(BuildContext context, SaleDetailView detail) async {
     final deps = AppScope.of(context);
     final profile = await deps.settingsRepository.getBusinessProfile();
     if (!context.mounted) return;
-    final cashier = context.read<AppCubit>().state.session?.displayName ?? 'Nursery Employee';
+    final appCubit = context.read<AppCubit>();
+    final isAdmin = appCubit.isAdmin;
+    final cashier = appCubit.state.session?.displayName ?? 'Nursery Employee';
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -58,14 +116,23 @@ class _InvoiceDetailView extends StatelessWidget {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-          FilledButton.icon(
+          OutlinedButton.icon(
             icon: const Icon(DarviIcons.share, size: 16),
-            label: const Text('Share / Print PDF'),
+            label: const Text('Share PDF'),
             onPressed: () async {
               Navigator.pop(ctx);
               await _shareReceiptPdf(context, detail);
             },
           ),
+          if (isAdmin)
+            FilledButton.icon(
+              icon: const Icon(DarviIcons.printer, size: 16),
+              label: const Text('Print Receipt Again'),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _reprintReceipt(context, detail);
+              },
+            ),
         ],
       ),
     );

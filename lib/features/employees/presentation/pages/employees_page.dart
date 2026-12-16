@@ -9,6 +9,7 @@ import '../../../../core/models/app_models.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../domain/entities/app_entities.dart';
 import '../cubit/employees_cubit.dart';
+import '../widgets/employee_attendance_calendar_view.dart';
 
 class EmployeesPage extends StatelessWidget {
   const EmployeesPage({super.key, this.initialTab = 0});
@@ -750,6 +751,14 @@ class _EmployeesViewState extends State<_EmployeesView> {
   // =============================================================
 
   Widget _buildAttendanceAndLeave(BuildContext context, EmployeesState state, bool isAdmin) {
+    if (!isAdmin) {
+      return EmployeeAttendanceCalendarView(
+        holidays: state.holidays,
+        leaves: state.leaves,
+        onApplyLeave: () => _openApplyLeaveDialog(context, state),
+      );
+    }
+
     final activeStaff = state.employees.where((e) => e.isActive).toList();
 
     // Derived Attendance KPIs
@@ -992,7 +1001,7 @@ class _EmployeesViewState extends State<_EmployeesView> {
                 },
               ),
               AppDataColumn<EmployeeModel>(
-                title: 'Check-In',
+                title: 'Logged-In Time',
                 cellBuilder: (ctx, emp, _) {
                   final att = state.todayAttendance.where((a) => a.employeeId == emp.id).firstOrNull;
                   final isClockedIn = att?.checkInTime != null;
@@ -1001,12 +1010,12 @@ class _EmployeesViewState extends State<_EmployeesView> {
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(TablerIcons.check, size: 14, color: AppColors.success),
+                            const Icon(TablerIcons.clockCheck, size: 14, color: AppColors.success),
                             const SizedBox(width: 4),
                             Text(DateFormat('hh:mm a').format(att!.checkInTime!), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                           ],
                         )
-                      : Text('Not Clocked', style: TextStyle(fontSize: 12, color: Colors.grey.shade500));
+                      : Text('Not Logged In', style: TextStyle(fontSize: 12, color: Colors.grey.shade500));
                 },
               ),
               AppDataColumn<EmployeeModel>(
@@ -1050,38 +1059,44 @@ class _EmployeesViewState extends State<_EmployeesView> {
                 },
               ),
               AppDataColumn<EmployeeModel>(
-                title: 'Actions',
+                title: 'Mark Attendance',
                 cellBuilder: (ctx, emp, _) {
                   final att = state.todayAttendance.where((a) => a.employeeId == emp.id).firstOrNull;
-                  final isClockedIn = att?.checkInTime != null;
-                  final isClockedOut = att?.checkOutTime != null;
+                  final isPresent = att?.status == 'present';
+                  final isAbsent = att?.status == 'absent';
 
                   return Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (!isClockedIn)
-                        IconButton(
-                          icon: const Icon(TablerIcons.login, size: 18, color: AppColors.primary),
-                          tooltip: 'One-Click Clock In',
-                          onPressed: () => cubit.markAttendance(employeeId: emp.id, status: 'present'),
-                        )
-                      else if (!isClockedOut)
-                        IconButton(
-                          icon: const Icon(TablerIcons.logout, size: 18, color: Colors.blue),
-                          tooltip: 'One-Click Clock Out',
-                          onPressed: () {
-                            final now = DateTime.now();
-                            cubit.recordAttendance(
-                              employeeId: emp.id,
-                              date: now,
-                              checkOut: now,
-                              status: 'present',
-                            );
-                          },
+                      FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: isPresent ? const Color(0xFF2E7D32) : const Color(0xFFE8F5E9),
+                          foregroundColor: isPresent ? Colors.white : const Color(0xFF1B5E20),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          minimumSize: const Size(0, 30),
                         ),
+                        onPressed: () => cubit.markAttendance(employeeId: emp.id, status: 'present'),
+                        child: const Text('Present', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                      ),
+                      const SizedBox(width: 6),
+                      FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: isAbsent ? const Color(0xFFC62828) : const Color(0xFFFFEBEE),
+                          foregroundColor: isAbsent ? Colors.white : const Color(0xFFB71C1C),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          minimumSize: const Size(0, 30),
+                        ),
+                        onPressed: () => cubit.recordAttendance(
+                          employeeId: emp.id,
+                          date: DateTime.now(),
+                          status: 'absent',
+                          workingHours: 0.0,
+                        ),
+                        child: const Text('Absent', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                      ),
                       IconButton(
                         icon: const Icon(TablerIcons.edit, size: 18, color: Colors.orange),
-                        tooltip: 'Correct / Adjust Record',
+                        tooltip: 'Adjust Record',
                         onPressed: () => _openAttendanceCorrectionDialog(context, emp, att),
                       ),
                     ],
@@ -1131,8 +1146,8 @@ class _EmployeesViewState extends State<_EmployeesView> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'In: ${isClockedIn ? DateFormat('hh:mm a').format(att!.checkInTime!) : "--"} • Out: ${isClockedOut ? DateFormat('hh:mm a').format(att!.checkOutTime!) : "--"}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      'Logged In: ${isClockedIn ? DateFormat('hh:mm a').format(att!.checkInTime!) : "Not Logged In"} • Out: ${isClockedOut ? DateFormat('hh:mm a').format(att!.checkOutTime!) : "--"}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(
@@ -1140,26 +1155,29 @@ class _EmployeesViewState extends State<_EmployeesView> {
                       runSpacing: AppSpacing.xs,
                       alignment: WrapAlignment.end,
                       children: [
-                        if (!isClockedIn)
-                          AppButton.secondary(
-                            label: 'Clock In',
-                            icon: TablerIcons.login,
-                            onPressed: () => cubit.markAttendance(employeeId: emp.id, status: 'present'),
-                          )
-                        else if (!isClockedOut)
-                          AppButton.secondary(
-                            label: 'Clock Out',
-                            icon: TablerIcons.logout,
-                            onPressed: () {
-                              final now = DateTime.now();
-                              cubit.recordAttendance(
-                                employeeId: emp.id,
-                                date: now,
-                                checkOut: now,
-                                status: 'present',
-                              );
-                            },
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: att?.status == 'present' ? const Color(0xFF2E7D32) : const Color(0xFFE8F5E9),
+                            foregroundColor: att?.status == 'present' ? Colors.white : const Color(0xFF1B5E20),
                           ),
+                          icon: const Icon(TablerIcons.check, size: 15),
+                          label: const Text('Present'),
+                          onPressed: () => cubit.markAttendance(employeeId: emp.id, status: 'present'),
+                        ),
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: att?.status == 'absent' ? const Color(0xFFC62828) : const Color(0xFFFFEBEE),
+                            foregroundColor: att?.status == 'absent' ? Colors.white : const Color(0xFFB71C1C),
+                          ),
+                          icon: const Icon(TablerIcons.x, size: 15),
+                          label: const Text('Absent'),
+                          onPressed: () => cubit.recordAttendance(
+                            employeeId: emp.id,
+                            date: DateTime.now(),
+                            status: 'absent',
+                            workingHours: 0.0,
+                          ),
+                        ),
                         AppButton.ghost(
                           label: 'Adjust',
                           icon: TablerIcons.edit,

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:qr/qr.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/models/app_models.dart';
 import '../../../../core/models/employee_request_model.dart';
 import '../../../../core/services/thermal_printer_service.dart';
+import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
 
@@ -34,7 +37,18 @@ class _EmployeeRequestsPageState extends State<EmployeeRequestsPage> {
     });
     try {
       final repo = AppScope.of(context).employeeRequestRepository;
-      final list = await repo.getRequests(statusFilter: _statusFilter);
+      String? empFilter;
+      try {
+        final appCubit = context.read<AppCubit>();
+        final isAdmin = appCubit.currentRole == UserRole.admin || appCubit.currentRole == UserRole.manager;
+        if (!isAdmin) {
+          empFilter = appCubit.state.session?.displayName ?? '__unknown__';
+        }
+      } catch (_) {}
+      final list = await repo.getRequests(
+        statusFilter: _statusFilter,
+        employeeNameFilter: empFilter,
+      );
       if (mounted) {
         setState(() {
           _requests = list;

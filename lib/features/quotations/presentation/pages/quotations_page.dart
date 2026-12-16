@@ -4,7 +4,6 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
-import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../data/local/db/app_database.dart';
@@ -94,7 +93,7 @@ class _QuotationsViewState extends State<_QuotationsView> {
     );
 
     if (result != null) {
-      final qId = await cubit.createQuotation(
+      await cubit.createQuotation(
         quotationNumber: result['quotationNumber'] as String,
         customerId: result['customerId'] as int?,
         leadId: result['leadId'] as int?,
@@ -161,9 +160,9 @@ class _QuotationsViewState extends State<_QuotationsView> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppHeader(
-        title: 'Farmland Quotations',
-        breadcrumbs: const ['Vikshha Farmlands'],
-        subtitle: 'Price estimates, installment plans & quotation proposals',
+        title: 'Quotations & Estimates',
+        breadcrumbs: const ['Sales & Proposals'],
+        subtitle: 'Price estimates, client proposals & invoice conversions',
         actions: [
           IconButton(
             tooltip: 'Refresh',

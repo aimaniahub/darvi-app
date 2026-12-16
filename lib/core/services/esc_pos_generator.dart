@@ -301,12 +301,32 @@ class EscPosGenerator {
   }
 
   /// Converts a PNG image into ESC/POS GS v 0 monochrome raster bytes for 58mm/80mm printers.
+  /// Splits into 24-row horizontal bands so low-buffer 58mm printers (e.g. SSEZNIK2POS)
+  /// print the logo reliably without serial buffer overflow.
   static Future<Uint8List?> rasterizePngForEscPos(
     Uint8List pngBytes, {
-    int maxWidth = 288,
+    int maxWidth = 368,
+    int maxHeight = 160,
   }) async {
     try {
-      final codec = await ui.instantiateImageCodec(pngBytes, targetWidth: maxWidth);
+      final probeCodec = await ui.instantiateImageCodec(pngBytes);
+      final probeFrame = await probeCodec.getNextFrame();
+      final srcW = probeFrame.image.width;
+      final srcH = probeFrame.image.height;
+      probeFrame.image.dispose();
+      if (srcW <= 0 || srcH <= 0) return null;
+
+      final scaleW = maxWidth / srcW;
+      final scaleH = maxHeight / srcH;
+      final scale = scaleW < scaleH ? scaleW : scaleH;
+      final targetW = ((srcW * scale).round().clamp(16, maxWidth) ~/ 8) * 8;
+      final targetH = (srcH * scale).round().clamp(16, maxHeight);
+
+      final codec = await ui.instantiateImageCodec(
+        pngBytes,
+        targetWidth: targetW,
+        targetHeight: targetH,
+      );
       final frame = await codec.getNextFrame();
       final image = frame.image;
       final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
@@ -316,42 +336,48 @@ class EscPosGenerator {
       final height = image.height;
       final rgba = byteData.buffer.asUint8List();
       final widthBytes = (width + 7) ~/ 8;
-      final raster = <int>[
-        gs, 0x76, 0x30, 0x00, // GS v 0 m=0 (normal)
-        widthBytes & 0xFF,
-        (widthBytes >> 8) & 0xFF,
-        height & 0xFF,
-        (height >> 8) & 0xFF,
-      ];
+      final raster = <int>[];
 
-      for (int y = 0; y < height; y++) {
-        for (int xb = 0; xb < widthBytes; xb++) {
-          int slice = 0;
-          for (int bit = 0; bit < 8; bit++) {
-            final x = xb * 8 + bit;
-            if (x < width) {
-              final idx = (y * width + x) * 4;
-              final r = rgba[idx];
-              final g = rgba[idx + 1];
-              final bl = rgba[idx + 2];
-              final a = rgba[idx + 3];
-              // Composite over white background
-              final alpha = a / 255.0;
-              final er = (r * alpha + 255.0 * (1.0 - alpha)).round();
-              final eg = (g * alpha + 255.0 * (1.0 - alpha)).round();
-              final eb = (bl * alpha + 255.0 * (1.0 - alpha)).round();
-              final effectiveLum = 0.299 * er + 0.587 * eg + 0.114 * eb;
-              final maxC = er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb);
-              final minC = er < eg ? (er < eb ? er : eb) : (eg < eb ? eg : eb);
-              // Render dark pixels AND saturated colored pixels (e.g. brand green) as solid black
-              if (effectiveLum < 218 || (maxC - minC) > 35) {
-                slice |= (1 << (7 - bit));
+      const int bandHeight = 24;
+      for (int bandStart = 0; bandStart < height; bandStart += bandHeight) {
+        final int bandRows =
+            (bandStart + bandHeight <= height) ? bandHeight : (height - bandStart);
+        raster.addAll([
+          gs, 0x76, 0x30, 0x00, // GS v 0 m=0 (normal)
+          widthBytes & 0xFF,
+          (widthBytes >> 8) & 0xFF,
+          bandRows & 0xFF,
+          (bandRows >> 8) & 0xFF,
+        ]);
+
+        for (int y = bandStart; y < bandStart + bandRows; y++) {
+          for (int xb = 0; xb < widthBytes; xb++) {
+            int slice = 0;
+            for (int bit = 0; bit < 8; bit++) {
+              final x = xb * 8 + bit;
+              if (x < width) {
+                final idx = (y * width + x) * 4;
+                final r = rgba[idx];
+                final g = rgba[idx + 1];
+                final bl = rgba[idx + 2];
+                final a = rgba[idx + 3];
+                final alpha = a / 255.0;
+                final er = (r * alpha + 255.0 * (1.0 - alpha)).round();
+                final eg = (g * alpha + 255.0 * (1.0 - alpha)).round();
+                final eb = (bl * alpha + 255.0 * (1.0 - alpha)).round();
+                final effectiveLum = 0.299 * er + 0.587 * eg + 0.114 * eb;
+                final maxC = er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb);
+                final minC = er < eg ? (er < eb ? er : eb) : (eg < eb ? eg : eb);
+                if (effectiveLum < 225 || (maxC - minC) > 30) {
+                  slice |= (1 << (7 - bit));
+                }
               }
             }
+            raster.add(slice);
           }
-          raster.add(slice);
         }
       }
+      image.dispose();
       return Uint8List.fromList(raster);
     } catch (_) {
       return null;

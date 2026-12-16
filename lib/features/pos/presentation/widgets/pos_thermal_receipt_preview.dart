@@ -44,17 +44,17 @@ class PosThermalReceiptPreview extends StatelessWidget {
         File(logoPath!).existsSync()) {
       return Image.file(
         File(logoPath!),
-        height: 52,
+        height: 120,
         fit: BoxFit.contain,
       );
     }
     return Image.asset(
       logoPath != null && logoPath!.startsWith('assets/') ? logoPath! : 'assets/darvi_logo.png',
-      height: 52,
+      height: 120,
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) => Image.asset(
         'assets/darvi_icon.png',
-        height: 44,
+        height: 96,
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
       ),

@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../domain/repositories/repositories.dart';
 
@@ -160,9 +163,23 @@ class EmployeesCubit extends Cubit<EmployeesState> {
         super(EmployeesState(
           selectedMonth: DateTime.now().month,
           selectedYear: DateTime.now().year,
-        ));
+        )) {
+    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'all', 'sales', 'employees', 'incentive_claims', 'attendances'}.contains(table)) {
+        load();
+      }
+    });
+  }
 
   final EmployeeRepository _employeeRepository;
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   Future<void> load() async {
     emit(state.copyWith(loading: true, clearError: true));
@@ -468,6 +485,7 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     emit(state.copyWith(loading: true, clearError: true));
     try {
       await _employeeRepository.saveHoliday(holiday);
+      unawaited(SupabaseSyncService().pushHoliday(holiday));
       await load();
     } catch (err) {
       emit(state.copyWith(loading: false, error: err.toString()));

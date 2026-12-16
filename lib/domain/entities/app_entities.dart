@@ -232,6 +232,7 @@ class SaleView extends Equatable {
     required this.changeAmount,
     required this.paymentMethod,
     required this.status,
+    this.employeeId,
     this.cgstTotal = 0.0,
     this.sgstTotal = 0.0,
     this.igstTotal = 0.0,
@@ -250,6 +251,7 @@ class SaleView extends Equatable {
   final double changeAmount;
   final PaymentMethod paymentMethod;
   final SaleStatus status;
+  final int? employeeId;
   final double cgstTotal;
   final double sgstTotal;
   final double igstTotal;

@@ -226,14 +226,17 @@ class ThermalPrinterService implements PrinterService {
       final List<dynamic>? devices = await _channel.invokeMethod('getPairedDevices');
       if (devices == null) return [];
 
-      return devices.map((d) {
-        final map = Map<String, dynamic>.from(d as Map);
-        return BluetoothDeviceInfo(
-          name: map['name'] as String? ?? 'Thermal Printer',
-          address: map['address'] as String? ?? '',
-          isPaired: true,
-        );
-      }).toList();
+      return devices
+          .map((d) {
+            final map = Map<String, dynamic>.from(d as Map);
+            return BluetoothDeviceInfo(
+              name: map['name'] as String? ?? 'Thermal Printer',
+              address: map['address'] as String? ?? '',
+              isPaired: true,
+            );
+          })
+          .where((d) => d.name.toLowerCase().contains('seznik'))
+          .toList();
     } on PlatformException catch (e) {
       // Friendly, non-fatal message
       _errorMessage = 'Bluetooth unavailable or turned off: ${e.message}';

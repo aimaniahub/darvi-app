@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../local/db/app_database.dart';
 import '../../domain/repositories/repositories.dart';
 
@@ -10,6 +13,28 @@ class LocalAccountRepository implements AccountRepository {
 
   final AppDatabase _db;
   final LedgerRepository _ledgerRepository;
+
+  Future<void> _syncAccountRemote(int accountId) async {
+    try {
+      final rows = await _db.customSelect(
+        'SELECT name, type, account_number, upi_id, is_default, is_active FROM accounts WHERE id = ? LIMIT 1',
+        variables: [Variable.withInt(accountId)],
+        readsFrom: {},
+      ).get();
+      if (rows.isEmpty) return;
+      final d = rows.first.data;
+      final balance = await _ledgerRepository.getAccountBalance(accountId);
+      unawaited(SupabaseSyncService().pushAccount(
+        name: d['name'] as String? ?? 'Account',
+        type: d['type'] as String? ?? 'cash',
+        accountNumber: d['account_number'] as String?,
+        upiId: d['upi_id'] as String?,
+        balance: balance,
+        isDefault: (d['is_default'] as int? ?? 0) == 1,
+        isActive: (d['is_active'] as int? ?? 1) == 1,
+      ));
+    } catch (_) {}
+  }
 
   @override
   Future<List<AccountModel>> getAccounts({int workspaceId = 1, bool activeOnly = true}) async {
@@ -69,7 +94,7 @@ class LocalAccountRepository implements AccountRepository {
   }) async {
     if (name.trim().isEmpty) throw AppException('Account name cannot be empty');
 
-    return _db.transaction(() async {
+    final newId = await _db.transaction(() async {
       if (isDefault) {
         await _db.customStatement('''
           UPDATE accounts SET is_default = 0 WHERE workspace_id = ?
@@ -154,6 +179,8 @@ class LocalAccountRepository implements AccountRepository {
 
       return accountId;
     });
+    await _syncAccountRemote(newId);
+    return newId;
   }
 
   @override
@@ -194,6 +221,7 @@ class LocalAccountRepository implements AccountRepository {
         workspaceId,
       ]);
     });
+    await _syncAccountRemote(id);
   }
 
   @override
@@ -205,6 +233,7 @@ class LocalAccountRepository implements AccountRepository {
       );
     }
     await _db.customStatement('UPDATE accounts SET is_active = 0, is_default = 0 WHERE id = ?', [id]);
+    await _syncAccountRemote(id);
   }
 
   @override
@@ -281,6 +310,8 @@ class LocalAccountRepository implements AccountRepository {
         ],
       );
     });
+    await _syncAccountRemote(fromAccountId);
+    await _syncAccountRemote(toAccountId);
   }
 
   @override

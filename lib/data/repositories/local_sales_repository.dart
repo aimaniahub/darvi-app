@@ -26,7 +26,7 @@ class LocalSalesRepository implements SalesRepository {
       throw AppException('Cart is empty');
     }
 
-    return _db.transaction(() async {
+    final result = await _db.transaction(() async {
       final settings = await (_db.select(_db.appSettings)..where((tbl) => tbl.id.equals(1))).getSingleOrNull();
       final allowNegativeStock = settings?.allowNegativeStock ?? false;
 
@@ -512,6 +512,13 @@ class LocalSalesRepository implements SalesRepository {
         change: change,
       );
     });
+    unawaited(
+      SupabaseSyncService().syncProductStocksByLocalIds(
+        _db,
+        input.items.map((e) => e.productId),
+      ),
+    );
+    return result;
   }
 
   @override
@@ -556,6 +563,7 @@ class LocalSalesRepository implements SalesRepository {
             total: sale.total,
             paymentMethod: PaymentMethodX.fromValue(sale.paymentMethod),
             status: SaleStatusX.fromValue(sale.status),
+            employeeId: sale.employeeId,
           ),
         )
         .toList();
@@ -566,7 +574,7 @@ class LocalSalesRepository implements SalesRepository {
     required int saleId,
     required List<ReturnItemInput> items,
     UserRole? callerRole,
-  }) {
+  }) async {
     if (callerRole != null &&
         callerRole != UserRole.admin &&
         callerRole != UserRole.manager &&
@@ -577,7 +585,8 @@ class LocalSalesRepository implements SalesRepository {
       throw AppException('Select at least one item');
     }
 
-    return _db.transaction(() async {
+    final returnedProductIds = <int>{};
+    final result = await _db.transaction(() async {
       final sale = await (_db.select(_db.sales)..where((tbl) => tbl.id.equals(saleId))).getSingleOrNull();
       if (sale == null) {
         throw AppException('Sale not found');
@@ -719,6 +728,7 @@ class LocalSalesRepository implements SalesRepository {
         ''', [original.id, -returnCgst, -returnSgst, -returnIgst, -returnTaxAmt, returnItemId]);
 
         // Atomic stock restoration
+        returnedProductIds.add(original.productId);
         final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
         await _db.customStatement('''
           UPDATE products
@@ -924,6 +934,97 @@ class LocalSalesRepository implements SalesRepository {
 
       return ReturnResult(returnSaleId: returnSaleId, invoiceNo: returnInvoice);
     });
+    unawaited(
+      SupabaseSyncService().syncProductStocksByLocalIds(_db, returnedProductIds),
+    );
+    return result;
+  }
+
+  @override
+  Future<void> deleteInvoiceCompletely(int saleId, {UserRole? callerRole}) async {
+    if (callerRole != null && callerRole != UserRole.admin) {
+      throw AppException('Access denied: Deleting invoices requires admin permission');
+    }
+
+    late String invoiceNo;
+    final affectedProductIds = <int>{};
+
+    await _db.transaction(() async {
+      final sale = await (_db.select(_db.sales)..where((tbl) => tbl.id.equals(saleId))).getSingleOrNull();
+      if (sale == null) {
+        throw AppException('Invoice not found');
+      }
+      invoiceNo = sale.invoiceNo;
+
+      // 1. Collect child return sales (if any) and delete their items/records
+      final childReturns = await _db.customSelect(
+        'SELECT id, invoice_no FROM sales WHERE original_sale_id = ?',
+        variables: [Variable.withInt(saleId)],
+        readsFrom: {},
+      ).get();
+      for (final cr in childReturns) {
+        final crId = cr.data['id'] as int;
+        final crInv = cr.data['invoice_no'] as String? ?? '';
+        await _db.customStatement('DELETE FROM incentive_claims WHERE sale_id = ?', [crId]);
+        await _db.customStatement("DELETE FROM payments WHERE reference_type = 'sale' AND reference_id = ?", [crId]);
+        await _db.customStatement(
+          "DELETE FROM ledger_entries WHERE (reference_type IN ('sale', 'revenue', 'tax_payable', 'sale_return') AND reference_id = ?) OR narration LIKE ?",
+          [crId, '%$crInv%'],
+        );
+        await _db.customStatement('DELETE FROM stock_movements WHERE reason = ?', ['Return $crInv']);
+        await _db.customStatement('DELETE FROM sale_items WHERE sale_id = ?', [crId]);
+        await (_db.delete(_db.sales)..where((tbl) => tbl.id.equals(crId))).go();
+      }
+
+      // 2. Restore stock for all sold items on this invoice
+      final items = await (_db.select(_db.saleItems)..where((tbl) => tbl.saleId.equals(saleId))).get();
+      final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      for (final item in items) {
+        affectedProductIds.add(item.productId);
+        if (item.qty > 0) {
+          await _db.customStatement(
+            'UPDATE products SET stock_qty = stock_qty + ?, updated_at = ? WHERE id = ?',
+            [item.qty, nowSeconds, item.productId],
+          );
+        }
+      }
+
+      // 3. Delete all related sales, incentive, payment, stock movement, and ledger data
+      await _db.customStatement('DELETE FROM incentive_claims WHERE sale_id = ?', [saleId]);
+      await _db.customStatement(
+        "DELETE FROM payments WHERE reference_type = 'sale' AND reference_id = ?",
+        [saleId],
+      );
+      await _db.customStatement(
+        "DELETE FROM ledger_entries WHERE (reference_type IN ('sale', 'revenue', 'tax_payable', 'sale_return') AND reference_id = ?) OR narration LIKE ?",
+        [saleId, '%$invoiceNo%'],
+      );
+      await _db.customStatement(
+        'DELETE FROM stock_movements WHERE reason IN (?, ?)',
+        ['Sale $invoiceNo', 'Return $invoiceNo'],
+      );
+
+      // 4. Reverse any unpaid customer credit balance from this sale
+      if (sale.customerId != null) {
+        final actualPaid = sale.paid > sale.total ? sale.total : sale.paid;
+        final unpaid = MoneyCalculator.round2(max(0.0, sale.total - actualPaid));
+        if (unpaid > 0) {
+          await _db.customStatement(
+            'UPDATE customers SET balance = MAX(0.0, balance - ?) WHERE id = ?',
+            [unpaid, sale.customerId],
+          );
+        }
+      }
+
+      // 5. Delete sale items and the sale itself
+      await _db.customStatement('DELETE FROM sale_items WHERE sale_id = ?', [saleId]);
+      await (_db.delete(_db.sales)..where((tbl) => tbl.id.equals(saleId))).go();
+    });
+
+    await SupabaseSyncService().syncProductStocksByLocalIds(_db, affectedProductIds);
+    await SupabaseSyncService().deleteSaleRemote(invoiceNo);
+    SupabaseSyncService.notifyLocalChange('sales');
+    SupabaseSyncService.notifyLocalChange('all');
   }
 
   SaleItemView _toSaleItemView(SaleItem item) {
@@ -954,6 +1055,7 @@ class LocalSalesRepository implements SalesRepository {
       changeAmount: sale.changeAmount,
       paymentMethod: PaymentMethodX.fromValue(sale.paymentMethod),
       status: SaleStatusX.fromValue(sale.status),
+      employeeId: sale.employeeId,
       cgstTotal: sale.cgstTotal,
       sgstTotal: sale.sgstTotal,
       igstTotal: sale.igstTotal,
@@ -1052,12 +1154,21 @@ class LocalSalesRepository implements SalesRepository {
     ]);
 
     final lastId = await _db.customSelect('SELECT last_insert_rowid() AS id;').getSingle();
-    return (lastId.data['id'] as num).toInt();
+    final id = (lastId.data['id'] as num).toInt();
+    unawaited(SupabaseSyncService().pushHeldBill(
+      holdNo: 'HOLD-$id',
+      customerPhone: bill.customerPhone,
+      cartJson: cartJson,
+      subtotal: bill.subtotal,
+      notes: bill.referenceNote,
+    ));
+    return id;
   }
 
   @override
   Future<void> deleteHeldBill(int id) async {
     await _db.customStatement('DELETE FROM held_bills WHERE id = ?;', [id]);
+    unawaited(SupabaseSyncService().deleteHeldBillRemote('HOLD-$id'));
   }
 }
 

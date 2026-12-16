@@ -193,58 +193,97 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.darvi.billing/whatsapp_share")
             .setMethodCallHandler { call, result ->
-                if (call.method == "sharePdfToWhatsApp") {
-                    val phoneRaw = call.argument<String>("phone") ?: ""
-                    val filePath = call.argument<String>("filePath") ?: ""
-                    val text = call.argument<String>("text") ?: ""
-                    try {
-                        val digits = phoneRaw.replace(Regex("[^0-9]"), "")
-                        val normalizedPhone = when {
-                            digits.length == 10 -> "91$digits"
-                            digits.startsWith("0") && digits.length == 11 -> "91${digits.substring(1)}"
-                            else -> digits
-                        }
-                        val file = File(filePath)
-                        if (!file.exists()) {
+                fun normalizePhone(raw: String): String {
+                    val digits = raw.replace(Regex("[^0-9]"), "")
+                    return when {
+                        digits.length == 10 -> "91$digits"
+                        digits.startsWith("0") && digits.length == 11 -> "91${digits.substring(1)}"
+                        else -> digits
+                    }
+                }
+
+                when (call.method) {
+                    "openWhatsAppChat" -> {
+                        val phoneRaw = call.argument<String>("phone") ?: ""
+                        val text = call.argument<String>("text") ?: ""
+                        val normalizedPhone = normalizePhone(phoneRaw)
+                        if (normalizedPhone.isEmpty()) {
                             result.success(false)
                             return@setMethodCallHandler
                         }
-                        val uri = FileProvider.getUriForFile(
-                            this,
-                            "${packageName}.flutter.share_provider",
-                            file
+                        val waUri = Uri.parse(
+                            "https://api.whatsapp.com/send?phone=$normalizedPhone&text=${Uri.encode(text)}"
                         )
                         val waPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
                         var launched = false
                         for (pkg in waPackages) {
                             try {
                                 packageManager.getPackageInfo(pkg, 0)
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/pdf"
+                                val intent = Intent(Intent.ACTION_VIEW, waUri).apply {
                                     setPackage(pkg)
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    putExtra(Intent.EXTRA_TEXT, text)
-                                    if (normalizedPhone.isNotEmpty()) {
-                                        putExtra("jid", "$normalizedPhone@s.whatsapp.net")
-                                    }
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                                 startActivity(intent)
                                 launched = true
                                 break
                             } catch (_: Exception) {}
                         }
-                        if (!launched && normalizedPhone.isNotEmpty()) {
-                            val waUri = Uri.parse("https://wa.me/$normalizedPhone?text=${Uri.encode(text)}")
-                            startActivity(Intent(Intent.ACTION_VIEW, waUri))
-                            launched = true
+                        if (!launched) {
+                            try {
+                                val fallbackIntent = Intent(Intent.ACTION_VIEW, waUri).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(fallbackIntent)
+                                launched = true
+                            } catch (_: Exception) {}
                         }
                         result.success(launched)
-                    } catch (_: Exception) {
-                        result.success(false)
                     }
-                } else {
-                    result.notImplemented()
+
+                    "sharePdfToWhatsApp" -> {
+                        val filePath = call.argument<String>("filePath") ?: ""
+                        val text = call.argument<String>("text") ?: ""
+                        try {
+                            val srcFile = File(filePath)
+                            if (!srcFile.exists()) {
+                                result.success(false)
+                                return@setMethodCallHandler
+                            }
+                            val shareDir = File(cacheDir, "share_plus").apply { mkdirs() }
+                            val cachedFile = File(shareDir, srcFile.name)
+                            srcFile.copyTo(cachedFile, overwrite = true)
+
+                            val uri = FileProvider.getUriForFile(
+                                this,
+                                "${packageName}.flutter.share_provider",
+                                cachedFile
+                            )
+                            val waPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+                            var launched = false
+                            for (pkg in waPackages) {
+                                try {
+                                    packageManager.getPackageInfo(pkg, 0)
+                                    grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/pdf"
+                                        setPackage(pkg)
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_TEXT, text)
+                                        clipData = android.content.ClipData.newRawUri("Receipt PDF", uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    startActivity(intent)
+                                    launched = true
+                                    break
+                                } catch (_: Exception) {}
+                            }
+                            result.success(launched)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+
+                    else -> result.notImplemented()
                 }
             }
     }

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../../domain/entities/app_entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../local/db/app_database.dart';
@@ -451,6 +454,12 @@ class LocalAuthRepository implements AuthRepository {
           Variable.withInt(nowSeconds),
         ],
       );
+      unawaited(SupabaseSyncService().pushActivityLog(
+        username: username,
+        module: module,
+        action: action,
+        details: details,
+      ));
     } catch (_) {}
   }
 

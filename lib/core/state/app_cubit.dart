@@ -86,20 +86,13 @@ class AppCubit extends Cubit<AppState> {
     emit(state.copyWith(loading: true, clearError: true));
     final trimmed = pin.trim();
     final empPin = employee.loginPin.trim();
-    final matchesEmployeePin = empPin.isNotEmpty && HashHelper.verify(trimmed, empPin).matches;
-    UserRole? role;
-
-    if (matchesEmployeePin) {
-      final parsed = UserRoleX.fromValue(employee.role);
-      role = parsed == UserRole.admin ? UserRole.cashier : parsed;
-    } else {
-      role = await _authRepository.loginWithPin(trimmed);
-    }
-
-    if (role == null) {
+    if (trimmed.isEmpty || empPin.isEmpty || !HashHelper.verify(trimmed, empPin).matches) {
       emit(state.copyWith(loading: false, error: 'Invalid credentials'));
       return false;
     }
+
+    final parsed = UserRoleX.fromValue(employee.role);
+    final role = parsed == UserRole.admin ? UserRole.cashier : parsed;
 
     emit(
       state.copyWith(
@@ -126,7 +119,12 @@ class AppCubit extends Cubit<AppState> {
     emit(
       state.copyWith(
         loading: false,
-        session: AuthSession(role: role, loginTime: DateTime.now()),
+        session: AuthSession(
+          role: role,
+          loginTime: DateTime.now(),
+          username: 'darvigroup@gmail.com',
+          displayName: 'Darvi Administrator',
+        ),
       ),
     );
     return true;

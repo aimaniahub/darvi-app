@@ -69,7 +69,7 @@ class InvoiceDetailCubit extends Cubit<InvoiceDetailState> {
 
   final SalesRepository _salesRepository;
 
-  Future<void> load(int saleId) async {
+  Future<void> load(int saleId, {int? allowedEmployeeId}) async {
     emit(
       state.copyWith(
         loading: true,
@@ -81,6 +81,10 @@ class InvoiceDetailCubit extends Cubit<InvoiceDetailState> {
       final detail = await _salesRepository.getInvoiceDetail(saleId);
       if (detail == null) {
         emit(state.copyWith(loading: false, error: 'Invoice not found'));
+        return;
+      }
+      if (allowedEmployeeId != null && detail.sale.employeeId != allowedEmployeeId) {
+        emit(state.copyWith(loading: false, error: 'Access denied: You can only view your own invoices.'));
         return;
       }
 

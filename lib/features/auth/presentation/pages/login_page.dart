@@ -18,7 +18,7 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _pinController = TextEditingController(text: '1234');
+  final _pinController = TextEditingController();
   final _adminController = TextEditingController();
   int _selectedAuthTab = 0; // 0 = Employee PIN, 1 = Admin
   List<EmployeeModel> _employees = [];

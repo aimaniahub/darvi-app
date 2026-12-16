@@ -550,4 +550,72 @@ class SettingsCubit extends Cubit<SettingsState> {
       emit(state.copyWith(loading: false, error: e.toString()));
     }
   }
+
+  /// Allows any logged-in employee to change their own PIN or password.
+  /// Verifies [currentPin] before updating both local DB and Supabase.
+  Future<bool> changeOwnPin({
+    int? employeeId,
+    String? employeeCode,
+    required String currentPin,
+    required String newPin,
+  }) async {
+    emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
+    try {
+      final trimmedCurrent = currentPin.trim();
+      final trimmedNew = newPin.trim();
+      if (trimmedNew.length < 4) {
+        throw AppException('New PIN or password must be at least 4 characters.');
+      }
+
+      if (_employeeRepository == null) {
+        throw AppException('Employee repository is not available.');
+      }
+
+      EmployeeModel? emp;
+      if (employeeId != null) {
+        emp = await _employeeRepository.getEmployee(employeeId);
+      }
+      if (emp == null && employeeCode != null && employeeCode.isNotEmpty) {
+        final all = await _employeeRepository.getEmployees(activeOnly: false);
+        for (final candidate in all) {
+          if (candidate.employeeCode.toLowerCase() == employeeCode.toLowerCase()) {
+            emp = candidate;
+            break;
+          }
+        }
+      }
+      if (emp == null) {
+        throw AppException('Employee profile not found.');
+      }
+
+      if (trimmedCurrent.isEmpty || !HashHelper.verify(trimmedCurrent, emp.loginPin.trim()).matches) {
+        throw AppException('Current PIN / Password is incorrect.');
+      }
+
+      await _employeeRepository.updateEmployeePin(emp.id, trimmedNew);
+      final updatedEmp = emp.copyWith(loginPin: trimmedNew);
+      unawaited(SupabaseSyncService().pushEmployee(updatedEmp));
+
+      await _authRepository.logActivity(
+        userId: emp.id,
+        username: emp.employeeCode,
+        module: 'settings',
+        action: 'change_own_pin',
+        details: 'Employee ${emp.name} (${emp.employeeCode}) updated their login PIN/password',
+      );
+
+      emit(state.copyWith(
+        loading: false,
+        successMessage: 'PIN / Password updated! Use your new credentials next time you log in.',
+      ));
+      await load();
+      return true;
+    } on AppException catch (e) {
+      emit(state.copyWith(loading: false, error: e.message));
+      return false;
+    } catch (e) {
+      emit(state.copyWith(loading: false, error: e.toString()));
+      return false;
+    }
+  }
 }

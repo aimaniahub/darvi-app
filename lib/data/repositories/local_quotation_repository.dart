@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../../domain/repositories/repositories.dart';
 import '../local/db/app_database.dart';
 
@@ -72,7 +75,7 @@ class LocalQuotationRepository implements QuotationRepository {
     String? notes,
     required List<Map<String, dynamic>> items,
   }) async {
-    return db.transaction(() async {
+    final qId = await db.transaction(() async {
       final now = DateTime.now();
       final qId = await db.into(db.quotations).insert(
             QuotationsCompanion.insert(
@@ -116,6 +119,19 @@ class LocalQuotationRepository implements QuotationRepository {
 
       return qId;
     });
+    unawaited(SupabaseSyncService().pushQuotation(
+      quotationNo: quotationNumber,
+      customerPhone: customerPhone,
+      customerName: customerName,
+      subtotal: subtotal,
+      discountTotal: discountTotal,
+      taxTotal: taxTotal,
+      total: totalAmount,
+      status: status,
+      validUntil: validUntil,
+      notes: notes,
+    ));
+    return qId;
   }
 
   @override
@@ -123,6 +139,21 @@ class LocalQuotationRepository implements QuotationRepository {
     await (db.update(db.quotations)..where((tbl) => tbl.id.equals(quotationId))).write(
       QuotationsCompanion(status: Value(status)),
     );
+    final q = await getQuotationById(quotationId);
+    if (q != null) {
+      unawaited(SupabaseSyncService().pushQuotation(
+        quotationNo: q.quotationNumber,
+        customerPhone: q.customerPhone,
+        customerName: q.customerName,
+        subtotal: q.subtotal,
+        discountTotal: q.discountTotal,
+        taxTotal: q.taxTotal,
+        total: q.totalAmount,
+        status: status,
+        validUntil: q.validUntil,
+        notes: q.notes,
+      ));
+    }
   }
 
   @override

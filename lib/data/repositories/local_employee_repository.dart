@@ -232,6 +232,21 @@ class LocalEmployeeRepository implements EmployeeRepository {
   }
 
   @override
+  Future<void> updateEmployeePin(int employeeId, String newPin) async {
+    final trimmed = newPin.trim();
+    if (trimmed.length < 4) {
+      throw AppException('PIN or password must be at least 4 characters.');
+    }
+    final hashed = trimmed.startsWith(r'$pbkdf2-sha256$')
+        ? trimmed
+        : HashHelper.hashPin(trimmed);
+    await _db.customStatement(
+      'UPDATE employees SET login_pin = ? WHERE id = ?',
+      [hashed, employeeId],
+    );
+  }
+
+  @override
   Future<void> setEmployeeStatus(int id, bool isActive, {UserRole? callerRole}) async {
     if (callerRole != null && callerRole != UserRole.admin) {
       throw AppException('Access denied: Changing employee status requires admin permission');
@@ -320,20 +335,31 @@ class LocalEmployeeRepository implements EmployeeRepository {
   @override
   Future<int> saveShift(ShiftModel s) async {
     final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    int shiftId;
     if (s.id <= 0) {
       await _db.customStatement('''
         INSERT INTO shifts (workspace_id, name, start_time, end_time, break_minutes, grace_minutes, is_overnight, is_active, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ''', [s.workspaceId, s.name, s.startTime, s.endTime, s.breakMinutes, s.graceMinutes, s.isOvernight ? 1 : 0, s.isActive ? 1 : 0, nowSeconds]);
       final last = await _db.customSelect('SELECT last_insert_rowid() as id', readsFrom: {}).getSingle();
-      return last.data['id'] as int;
+      shiftId = last.data['id'] as int;
     } else {
       await _db.customStatement('''
         UPDATE shifts SET name = ?, start_time = ?, end_time = ?, break_minutes = ?, grace_minutes = ?, is_overnight = ?, is_active = ?
         WHERE id = ?
       ''', [s.name, s.startTime, s.endTime, s.breakMinutes, s.graceMinutes, s.isOvernight ? 1 : 0, s.isActive ? 1 : 0, s.id]);
-      return s.id;
+      shiftId = s.id;
     }
+    unawaited(SupabaseSyncService().pushShift(
+      name: s.name,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      breakMinutes: s.breakMinutes,
+      graceMinutes: s.graceMinutes,
+      isOvernight: s.isOvernight,
+      isActive: s.isActive,
+    ));
+    return shiftId;
   }
 
   @override
@@ -451,6 +477,17 @@ class LocalEmployeeRepository implements EmployeeRepository {
         overtimeHours,
       ]);
     }
+    final dateStr =
+        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    unawaited(SupabaseSyncService().pushAttendance(
+      employeeId: employeeId,
+      attendanceDate: dateStr,
+      checkInIso: checkIn?.toIso8601String(),
+      checkOutIso: checkOut?.toIso8601String(),
+      status: status,
+      workingHours: workingHours,
+      isLate: isLate,
+    ));
   }
 
   @override
@@ -622,6 +659,14 @@ class LocalEmployeeRepository implements EmployeeRepository {
     ]);
 
     final last = await _db.customSelect('SELECT last_insert_rowid() as id', readsFrom: {}).getSingle();
+    await SupabaseSyncService().pushLeaveRequest(
+      employeeId: leave.employeeId,
+      leaveType: leave.leaveType,
+      startDate: leave.startDate,
+      endDate: leave.endDate,
+      reason: leave.reason ?? '',
+      status: 'pending',
+    );
     return last.data['id'] as int;
   }
 
@@ -792,6 +837,21 @@ class LocalEmployeeRepository implements EmployeeRepository {
           basic_salary = ?, incentive_amount = ?, allowances = ?, deductions = ?, net_salary = ?, status = 'approved', notes = ?
         WHERE id = ?
       ''', [basicSalary, incentiveAmount, allowances, deductions, net, notes, pid]);
+      final emp = await getEmployee(employeeId);
+      if (emp != null) {
+        unawaited(SupabaseSyncService().pushPayrollRecord(
+          employeeCode: emp.employeeCode,
+          month: month,
+          year: year,
+          basicSalary: basicSalary,
+          incentiveAmount: incentiveAmount,
+          allowances: allowances,
+          deductions: deductions,
+          netSalary: net,
+          status: 'approved',
+          notes: notes,
+        ));
+      }
       return pid;
     } else {
       await _db.customStatement('''
@@ -802,7 +862,23 @@ class LocalEmployeeRepository implements EmployeeRepository {
       ''', [workspaceId, employeeId, month, year, basicSalary, incentiveAmount, allowances, deductions, net, notes, nowSeconds]);
 
       final last = await _db.customSelect('SELECT last_insert_rowid() as id', readsFrom: {}).getSingle();
-      return last.data['id'] as int;
+      final pid = last.data['id'] as int;
+      final emp = await getEmployee(employeeId);
+      if (emp != null) {
+        unawaited(SupabaseSyncService().pushPayrollRecord(
+          employeeCode: emp.employeeCode,
+          month: month,
+          year: year,
+          basicSalary: basicSalary,
+          incentiveAmount: incentiveAmount,
+          allowances: allowances,
+          deductions: deductions,
+          netSalary: net,
+          status: 'approved',
+          notes: notes,
+        ));
+      }
+      return pid;
     }
   }
 
@@ -858,6 +934,22 @@ class LocalEmployeeRepository implements EmployeeRepository {
         ],
       );
     });
+    final emp = await getEmployee(empId);
+    if (emp != null) {
+      unawaited(SupabaseSyncService().pushPayrollRecord(
+        employeeCode: emp.employeeCode,
+        month: (row.data['month'] as num?)?.toInt() ?? now.month,
+        year: (row.data['year'] as num?)?.toInt() ?? now.year,
+        basicSalary: (row.data['basic_salary'] as num?)?.toDouble() ?? 0.0,
+        incentiveAmount: (row.data['incentive_amount'] as num?)?.toDouble() ?? 0.0,
+        allowances: (row.data['allowances'] as num?)?.toDouble() ?? 0.0,
+        deductions: (row.data['deductions'] as num?)?.toDouble() ?? 0.0,
+        netSalary: netSalary,
+        status: 'paid',
+        paidDate: now,
+        notes: row.data['notes'] as String?,
+      ));
+    }
   }
 
   // -------------------------------------------------------------
@@ -1221,6 +1313,13 @@ class LocalEmployeeRepository implements EmployeeRepository {
     ]);
 
     final last = await _db.customSelect('SELECT last_insert_rowid() as id', readsFrom: {}).getSingle();
+    await SupabaseSyncService().pushIncentiveClaim(
+      employeeId: claim.employeeId,
+      saleId: claim.saleId ?? 0,
+      amount: claim.amount,
+      description: claim.description,
+      status: claim.status,
+    );
     return last.data['id'] as int;
   }
 

@@ -467,8 +467,8 @@ class PosInvoicePreviewView extends StatelessWidget {
                     : () => WhatsAppShareService.showShareCustomerReceiptDialog(
                           context,
                           saleDetail: state.lastSaleDetail!,
-                          initialCustomerName: state.selectedCustomer?.name,
-                          initialCustomerPhone: state.selectedCustomer?.phone,
+                          initialCustomerName: state.lastCustomerName ?? state.selectedCustomer?.name,
+                          initialCustomerPhone: state.lastCustomerPhone ?? state.selectedCustomer?.phone,
                         ),
               ),
             ),

@@ -70,12 +70,15 @@ class _SettingsView extends StatelessWidget {
       },
       builder: (context, state) {
         final isMobile = MediaQuery.of(context).size.width < 768;
+        final isAdmin = context.watch<AppCubit>().isAdmin;
 
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppHeader(
             title: l10n.tr('settings'),
-            subtitle: 'Store configuration, tax rates, users, roles & system backups',
+            subtitle: isAdmin
+                ? 'Store configuration, tax rates, users, roles & system backups'
+                : 'Reset your login PIN or password & configure receipt printer',
             actions: [
               IconButton(
                 onPressed: state.loading ? null : () => context.read<SettingsCubit>().load(),
@@ -99,18 +102,26 @@ class _SettingsView extends StatelessWidget {
                   children: [
                     _SettingsSubTabs(
                       selectedTab: state.selectedTab,
+                      isAdmin: isAdmin,
                       onTabSelected: (idx) => context.read<SettingsCubit>().selectTab(idx),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    switch (state.selectedTab) {
-                      0 => _BusinessProfileSection(state: state, isMobile: isMobile),
-                      1 => _InvoiceAndSystemSection(state: state),
-                      2 => _ThermalPrinterSection(state: state),
-                      3 => _BackupAndRestoreSection(state: state, isMobile: isMobile),
-                      4 => _AccessManagementSection(state: state, isMobile: isMobile),
-                      5 => _PermissionMatrixAndAuditSection(state: state, isMobile: isMobile),
-                      _ => const SizedBox.shrink(),
-                    },
+                    if (!isAdmin)
+                      switch (state.selectedTab) {
+                        1 => _ThermalPrinterSection(state: state),
+                        _ => _EmployeePinResetSection(loading: state.loading),
+                      }
+                    else
+                      switch (state.selectedTab) {
+                        0 => _BusinessProfileSection(state: state, isMobile: isMobile),
+                        1 => _InvoiceAndSystemSection(state: state),
+                        2 => _ThermalPrinterSection(state: state),
+                        3 => _BackupAndRestoreSection(state: state, isMobile: isMobile),
+                        4 => _AccessManagementSection(state: state, isMobile: isMobile),
+                        5 => _PermissionMatrixAndAuditSection(state: state, isMobile: isMobile),
+                        6 => const _InvoiceManagementSection(),
+                        _ => const SizedBox.shrink(),
+                      },
                   ],
                 ),
         );
@@ -122,22 +133,30 @@ class _SettingsView extends StatelessWidget {
 class _SettingsSubTabs extends StatelessWidget {
   const _SettingsSubTabs({
     required this.selectedTab,
+    required this.isAdmin,
     required this.onTabSelected,
   });
 
   final int selectedTab;
+  final bool isAdmin;
   final ValueChanged<int> onTabSelected;
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [
-      (0, 'Business Profile & Brand', AppIcons.bank),
-      (1, 'Invoice & System Config', AppIcons.invoice),
-      (2, 'SSEZNIK2POS 58mm Printer', AppIcons.print),
-      (3, 'Backup & Restore', AppIcons.download),
-      (4, 'Staff & Access Control', AppIcons.userPlus),
-      (5, 'Permission Matrix & Audit', AppIcons.receipt),
-    ];
+    final tabs = isAdmin
+        ? [
+            (0, 'Business Profile & Brand', AppIcons.bank),
+            (1, 'Invoice & System Config', AppIcons.invoice),
+            (2, 'SSEZNIK2POS 58mm Printer', AppIcons.print),
+            (3, 'Backup & Restore', AppIcons.download),
+            (4, 'Staff & Access Control', AppIcons.userPlus),
+            (5, 'Permission Matrix & Audit', AppIcons.receipt),
+            (6, 'Delete Invoices', TablerIcons.fileX),
+          ]
+        : [
+            (0, 'Reset PIN / Password', TablerIcons.key),
+            (1, 'SSEZNIK2POS 58mm Printer', AppIcons.print),
+          ];
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -1328,7 +1347,12 @@ class _AccessManagementSection extends StatelessWidget {
           children: [
             AppTextField(controller: passwordCtrl, label: 'New Password (Optional)', obscureText: true),
             const SizedBox(height: 8),
-            AppTextField(controller: pinCtrl, label: 'New 4-Digit PIN (Optional)', keyboardType: TextInputType.number),
+            AppTextField(
+              controller: pinCtrl,
+              label: 'New PIN or Password (Optional)',
+              hint: 'Digits or password (min 4 chars)',
+              keyboardType: TextInputType.visiblePassword,
+            ),
           ],
         ),
         actions: [
@@ -1602,4 +1626,433 @@ SaleDetailView _buildSampleReceiptDetail() {
       ),
     ],
   );
+}
+
+class _InvoiceManagementSection extends StatefulWidget {
+  const _InvoiceManagementSection();
+
+  @override
+  State<_InvoiceManagementSection> createState() => _InvoiceManagementSectionState();
+}
+
+class _InvoiceManagementSectionState extends State<_InvoiceManagementSection> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  bool _loading = true;
+  bool _deleting = false;
+  List<SaleSummary> _invoices = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadInvoices();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadInvoices() async {
+    setState(() => _loading = true);
+    try {
+      final deps = AppScope.of(context);
+      final list = await deps.salesRepository.getInvoices();
+      if (mounted) {
+        setState(() {
+          _invoices = list;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to load invoices: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmAndDeleteInvoice(SaleSummary inv) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(TablerIcons.alertTriangle, color: AppColors.error),
+            SizedBox(width: 8),
+            Expanded(child: Text('Delete Invoice & All Sales Data?')),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'You are about to permanently delete invoice ${inv.invoiceNo} (${AppFormatters.money(inv.total)}).',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.errorContainer,
+                borderRadius: AppRadii.md,
+                border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
+              ),
+              child: const Text(
+                'ALL sales data related to this bill (line items, payments, ledger entries, employee incentive claims, and stock movements) will be permanently deleted from the local database and Supabase. Product stock quantities will be restored, and all dashboards & employee screens will update immediately.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.error),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            icon: const Icon(TablerIcons.trash, size: 16),
+            label: const Text('Delete Bill & Sales Data'),
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      final deps = AppScope.of(context);
+      await deps.salesRepository.deleteInvoiceCompletely(
+        inv.id,
+        callerRole: context.read<AppCubit>().currentRole,
+      );
+      await _loadInvoices();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Deleted ${inv.invoiceNo} and all related sales data.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delete failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final filtered = _invoices.where((inv) {
+      if (q.isEmpty) return true;
+      return inv.invoiceNo.toLowerCase().contains(q) ||
+          inv.paymentMethod.value.toLowerCase().contains(q) ||
+          inv.status.value.toLowerCase().contains(q);
+    }).toList();
+
+    return AppCard.bordered(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(TablerIcons.fileX, color: AppColors.error),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Admin Invoice Deletion',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh Invoices',
+                  onPressed: _loading || _deleting ? null : _loadInvoices,
+                  icon: const Icon(TablerIcons.refresh),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Permanently remove test or mistaken invoices along with all related line items, payments, ledger entries, and employee incentive claims.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppSearchField(
+              controller: _searchCtrl,
+              hint: 'Search by invoice number or payment mode...',
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (_loading || _deleting)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (filtered.isEmpty)
+              const AppEmptyState(
+                icon: TablerIcons.receiptOff,
+                title: 'No invoices found',
+                message: 'No matching sales invoices exist in the database.',
+              )
+            else
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: filtered.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (_, idx) {
+                  final inv = filtered[idx];
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: AppRadii.md,
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                inv.invoiceNo,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${AppFormatters.shortDate(inv.createdAt)} • ${inv.paymentMethod.displayName} • ${inv.status.value.toUpperCase()}',
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          AppFormatters.money(inv.total),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: 'Delete Invoice & Related Sales Data',
+                          icon: const Icon(TablerIcons.trash, color: AppColors.error),
+                          onPressed: () => _confirmAndDeleteInvoice(inv),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// EMPLOYEE SELF-SERVICE: RESET PIN / PASSWORD
+// ---------------------------------------------------------------------------
+class _EmployeePinResetSection extends StatefulWidget {
+  const _EmployeePinResetSection({required this.loading});
+
+  final bool loading;
+
+  @override
+  State<_EmployeePinResetSection> createState() => _EmployeePinResetSectionState();
+}
+
+class _EmployeePinResetSectionState extends State<_EmployeePinResetSection> {
+  final _currentCtrl = TextEditingController();
+  final _newCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  bool _obscureCurrent = true;
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
+  String? _localError;
+
+  @override
+  void dispose() {
+    _currentCtrl.dispose();
+    _newCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final current = _currentCtrl.text.trim();
+    final next = _newCtrl.text.trim();
+    final confirm = _confirmCtrl.text.trim();
+
+    if (current.isEmpty) {
+      setState(() => _localError = 'Please enter your current PIN or password.');
+      return;
+    }
+    if (next.length < 4) {
+      setState(() => _localError = 'New PIN or password must be at least 4 characters.');
+      return;
+    }
+    if (next != confirm) {
+      setState(() => _localError = 'New PIN / password and confirmation do not match.');
+      return;
+    }
+
+    setState(() => _localError = null);
+
+    final session = context.read<AppCubit>().state.session;
+    final ok = await context.read<SettingsCubit>().changeOwnPin(
+          employeeId: session?.userId,
+          employeeCode: session?.username,
+          currentPin: current,
+          newPin: next,
+        );
+
+    if (ok && mounted) {
+      _currentCtrl.clear();
+      _newCtrl.clear();
+      _confirmCtrl.clear();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.watch<AppCubit>().state.session;
+    final displayName = session?.displayName ?? 'Employee';
+    final code = session?.username ?? '-';
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryContainer.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(TablerIcons.key, color: AppColors.primary, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Reset Login PIN / Password',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            '$displayName (@$code)',
+                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryContainer.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Text(
+                    'You can set either a numeric PIN (e.g. 4–6 digits) or a custom password (minimum 4 characters). Changes sync to the database immediately for your next login.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppTextField(
+                  controller: _currentCtrl,
+                  label: 'Current PIN / Password',
+                  hint: 'Enter your current PIN or password',
+                  obscureText: _obscureCurrent,
+                  keyboardType: TextInputType.visiblePassword,
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscureCurrent ? TablerIcons.eye : TablerIcons.eyeOff, size: 18),
+                    onPressed: () => setState(() => _obscureCurrent = !_obscureCurrent),
+                  ),
+                ),
+                AppTextField(
+                  controller: _newCtrl,
+                  label: 'New PIN or Password',
+                  hint: 'Enter new PIN or password (min 4 chars)',
+                  obscureText: _obscureNew,
+                  keyboardType: TextInputType.visiblePassword,
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscureNew ? TablerIcons.eye : TablerIcons.eyeOff, size: 18),
+                    onPressed: () => setState(() => _obscureNew = !_obscureNew),
+                  ),
+                ),
+                AppTextField(
+                  controller: _confirmCtrl,
+                  label: 'Confirm New PIN or Password',
+                  hint: 'Re-enter your new PIN or password',
+                  obscureText: _obscureConfirm,
+                  keyboardType: TextInputType.visiblePassword,
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscureConfirm ? TablerIcons.eye : TablerIcons.eyeOff, size: 18),
+                    onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                  ),
+                ),
+                if (_localError != null) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.errorContainer,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                    ),
+                    child: Text(
+                      _localError!,
+                      style: const TextStyle(
+                        color: AppColors.errorText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                AppButton.primary(
+                  label: 'Update PIN / Password',
+                  icon: TablerIcons.check,
+                  loading: widget.loading,
+                  onPressed: widget.loading ? null : _submit,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

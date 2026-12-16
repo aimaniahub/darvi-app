@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
+import '../../core/services/supabase_sync_service.dart';
 import '../../domain/repositories/repositories.dart';
 import '../local/db/app_database.dart';
 
@@ -87,6 +90,16 @@ class LocalPlotRepository implements PlotRepository {
         [amenities, legalStatus, address, gpsCoordinates, projId],
       );
     } catch (_) {}
+
+    unawaited(SupabaseSyncService().pushProject(
+      name: name,
+      code: code,
+      location: location,
+      totalArea: totalArea,
+      totalPlots: totalPlots,
+      description: description,
+      status: status,
+    ));
 
     return projId;
   }
@@ -227,6 +240,24 @@ class LocalPlotRepository implements PlotRepository {
       );
     } catch (_) {}
 
+    final proj = await (db.select(db.projects)..where((tbl) => tbl.id.equals(projectId))).getSingleOrNull();
+    if (proj != null) {
+      unawaited(SupabaseSyncService().pushPlot(
+        projectCode: proj.code,
+        plotNumber: plotNumber,
+        uniquePlotId: uniquePlotId,
+        dimensions: dimensions,
+        areaSqFt: areaSqFt,
+        surveyNumber: surveyNumber,
+        status: status,
+        basePrice: basePrice,
+        totalPrice: totalPrice,
+        cropType: cropType,
+        plantationDetails: plantationDetails,
+        notes: notes,
+      ));
+    }
+
     return plotId;
   }
 
@@ -238,6 +269,26 @@ class LocalPlotRepository implements PlotRepository {
         updatedAt: Value(DateTime.now()),
       ),
     );
+    final plot = await getPlotById(plotId);
+    if (plot != null) {
+      final proj = await (db.select(db.projects)..where((tbl) => tbl.id.equals(plot.projectId))).getSingleOrNull();
+      if (proj != null) {
+        unawaited(SupabaseSyncService().pushPlot(
+          projectCode: proj.code,
+          plotNumber: plot.plotNumber,
+          uniquePlotId: plot.uniquePlotId,
+          dimensions: plot.dimensions,
+          areaSqFt: plot.areaSqFt,
+          surveyNumber: plot.surveyNumber,
+          status: status,
+          basePrice: plot.basePrice,
+          totalPrice: plot.totalPrice,
+          cropType: plot.cropType,
+          plantationDetails: plot.plantationDetails,
+          notes: plot.notes,
+        ));
+      }
+    }
   }
 
   @override
@@ -249,6 +300,7 @@ class LocalPlotRepository implements PlotRepository {
       throw StateError('Cannot delete plot in "${plot.status}" status.');
     }
     await (db.delete(db.plots)..where((tbl) => tbl.id.equals(plotId))).go();
+    unawaited(SupabaseSyncService().deletePlotRemote(plot.uniquePlotId));
   }
 
   @override

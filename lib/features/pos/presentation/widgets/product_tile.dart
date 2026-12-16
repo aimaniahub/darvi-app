@@ -226,9 +226,11 @@ class ProductImageWidget extends StatelessWidget {
         borderRadius: AppRadii.md,
         child: Image.network(
           imagePath!,
+          key: ValueKey(imagePath),
           width: size,
           height: size,
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           loadingBuilder: (context, child, progress) {
             if (progress == null) return child;
             return _PlaceholderBox(
@@ -253,9 +255,11 @@ class ProductImageWidget extends StatelessWidget {
         borderRadius: AppRadii.md,
         child: Image.file(
           File(imagePath!),
+          key: ValueKey(imagePath),
           width: size,
           height: size,
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           errorBuilder: (context, error, _) =>
               _PlaceholderBox(size: size, colorScheme: colorScheme),
         ),

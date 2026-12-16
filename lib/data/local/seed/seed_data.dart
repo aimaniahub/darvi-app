@@ -72,299 +72,99 @@ class SeedData {
     // 6. Seed Plant & Nursery Categories & Products (and remove any dummy grocery items)
     await _seedCategoriesAndProducts();
 
-    // 7. Seed Customers & Suppliers
+    // 7. Seed system default Walk-in Customer (no dummy CRM/leads/follow-ups)
     await _seedCustomersSuppliers();
 
-    // 8. Seed Vikshha Agro Projects & Plots
-    await _ensureVikshhaProjectsAndPlots();
+    // 7b. Ensure Karnataka & National Public Holidays (2026-2027) exist offline
+    await _ensurePublicHolidays();
+
+    // 8. Clean up any legacy seeded dummy CRM / bell-icon records
+    await _cleanupDummyCrmAndBellData();
   }
 
-  Future<void> _ensureVikshhaProjectsAndPlots() async {
-    final existingProjects = await db.select(db.projects).get();
-    if (existingProjects.isEmpty) {
-      await db.into(db.projects).insert(
-            ProjectsCompanion.insert(
-              id: const Value(1),
-              workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-              name: 'Vikshha Agro Farmland - Phase 1',
-              code: 'VK-P1',
-              location: 'Gokul Road, Near Airport Bypass, Hubli, Karnataka',
-              totalArea: const Value(25.5), // 25.5 acres
-              totalPlots: const Value(45),
-              description: const Value('Managed agro-forestry plots featuring Sandalwood, Mahogany and automated drip irrigation.'),
-              status: const Value('active'),
-            ),
-            mode: InsertMode.insertOrIgnore,
-          );
-
-      await db.into(db.projects).insert(
-            ProjectsCompanion.insert(
-              id: const Value(2),
-              workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-              name: 'Vikshha Organic Orchards - Phase 2',
-              code: 'VK-P2',
-              location: 'Dharwad High-Tech Agri Corridor, Karnataka',
-              totalArea: const Value(18.0),
-              totalPlots: const Value(30),
-              description: const Value('High-density Kesar Mango and Malabar Neem plantation estate with resort amenities.'),
-              status: const Value('active'),
-            ),
-            mode: InsertMode.insertOrIgnore,
-          );
-    }
-
-    final existingPlots = await db.select(db.plots).get();
-    if (existingPlots.isEmpty) {
-      final now = DateTime.now();
-      await db.batch((batch) {
-        batch.insertAll(db.plots, [
-          PlotsCompanion.insert(
-            id: const Value(1),
-            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-            projectId: 1,
-            plotNumber: 'A-01',
-            uniquePlotId: 'VK-P1-A01',
-            dimensions: '40 x 60 ft',
-            areaSqFt: 2400.0,
-            surveyNumber: const Value('Sy No 142/2A'),
-            status: const Value('available'),
-            basePrice: 500.0, // Rs 500 per sq ft
-            totalPrice: 1200000.0, // Rs 12 Lakhs
-            cropType: const Value('Sandalwood & Mahogany'),
-            plantationDetails: const Value('25 Sandalwood saplings with automated Netafim drip system'),
-            notes: const Value('East-facing premium corner plot'),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ),
-          PlotsCompanion.insert(
-            id: const Value(2),
-            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-            projectId: 1,
-            plotNumber: 'A-02',
-            uniquePlotId: 'VK-P1-A02',
-            dimensions: '60 x 80 ft',
-            areaSqFt: 4800.0,
-            surveyNumber: const Value('Sy No 142/2B'),
-            status: const Value('available'),
-            basePrice: 500.0,
-            totalPrice: 2400000.0, // Rs 24 Lakhs
-            cropType: const Value('Teakwood & Fruit Trees'),
-            plantationDetails: const Value('50 Red Teakwood and Guava trees with organic mulching'),
-            notes: const Value('Adjacent to main 30-ft internal avenue road'),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ),
-          PlotsCompanion.insert(
-            id: const Value(3),
-            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-            projectId: 1,
-            plotNumber: 'A-03',
-            uniquePlotId: 'VK-P1-A03',
-            dimensions: '40 x 60 ft',
-            areaSqFt: 2400.0,
-            surveyNumber: const Value('Sy No 142/3'),
-            status: const Value('reserved'),
-            basePrice: 500.0,
-            totalPrice: 1200000.0,
-            cropType: const Value('Sandalwood'),
-            plantationDetails: const Value('25 Sandalwood trees planted 2025'),
-            notes: const Value('Token advance received, token hold for 7 days'),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ),
-          PlotsCompanion.insert(
-            id: const Value(4),
-            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-            projectId: 2,
-            plotNumber: 'B-01',
-            uniquePlotId: 'VK-P2-B01',
-            dimensions: '50 x 100 ft',
-            areaSqFt: 5000.0,
-            surveyNumber: const Value('Sy No 89/1'),
-            status: const Value('available'),
-            basePrice: 450.0,
-            totalPrice: 2250000.0,
-            cropType: const Value('Organic Kesar Mango & Neem'),
-            plantationDetails: const Value('40 Grafted Kesar Mango trees with solar sensor drip'),
-            notes: const Value('Panoramic hill view, club house access'),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ),
-        ], mode: InsertMode.insertOrIgnore);
-      });
-    }
-
-    // Ensure sample Farmland CRM leads
-    final existingLeads = await db.select(db.leads).get();
-    if (existingLeads.isEmpty) {
-      final now = DateTime.now();
-      await db.batch((batch) {
-        batch.insertAll(db.leads, [
-          LeadsCompanion.insert(
-            id: const Value(1),
-            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-            name: 'Ramesh Kulkarni',
-            phone: '9845112233',
-            email: const Value('ramesh.kulkarni@example.com'),
-            source: const Value('Agri Expo'),
-            interestedProjectId: const Value(1),
-            budget: const Value(1500000.0),
-            requirements: const Value('Looking for 2400 sq ft plot with Sandalwood plantation for retirement.'),
-            stage: const Value('site_visit'),
-            assignedEmployeeId: const Value(1),
-            nextFollowUpDate: Value(now.add(const Duration(days: 2))),
-            notes: const Value('Site visit scheduled for coming Sunday morning 10 AM.'),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ),
-          LeadsCompanion.insert(
-            id: const Value(2),
-            workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-            name: 'Ananya Patil',
-            phone: '9448223344',
-            email: const Value('ananya.patil@example.com'),
-            source: const Value('Digital Ads'),
-            interestedProjectId: const Value(2),
-            budget: const Value(2500000.0),
-            requirements: const Value('Interested in 5000 sq ft Mango orchard for weekend farming.'),
-            stage: const Value('interested'),
-            assignedEmployeeId: const Value(2),
-            nextFollowUpDate: Value(now.add(const Duration(days: 1))),
-            notes: const Value('Sent Vikshha Phase 2 brochure over WhatsApp.'),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ),
-        ], mode: InsertMode.insertOrIgnore);
-      });
-    }
-
-    // Ensure sample site visits
+  Future<void> _ensurePublicHolidays() async {
     try {
-      final existingVisits = await db.select(db.siteVisits).get();
-      if (existingVisits.isEmpty) {
-        final now = DateTime.now();
-        await db.into(db.siteVisits).insert(
-              SiteVisitsCompanion.insert(
-                id: const Value(1),
-                workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-                leadId: 1,
-                projectId: const Value(1),
-                plotId: const Value(1),
-                scheduledDate: now.add(const Duration(days: 2)),
-                conductedByEmployeeId: const Value(1),
-                feedback: const Value('Customer interested in soil health report and boundary fencing.'),
-                status: const Value('scheduled'),
-                createdAt: Value(now),
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
+      final countRows = await db.customSelect('SELECT COUNT(*) AS cnt FROM holidays WHERE workspace_id = 1').get();
+      final count = (countRows.first.data['cnt'] as num?)?.toInt() ?? 0;
+      if (count > 0) return;
+
+      const defaults = <(String, String, bool)>[
+        ('2026-01-15', 'Makara Sankranti', false),
+        ('2026-01-26', 'Republic Day', false),
+        ('2026-03-04', 'Holi', true),
+        ('2026-03-19', 'Ugadi Festival', false),
+        ('2026-03-21', 'Id-ul-Fitr (Ramzan)', false),
+        ('2026-03-31', 'Mahaveera Jayanthi', false),
+        ('2026-04-03', 'Good Friday', false),
+        ('2026-04-14', 'Dr. B.R. Ambedkar Jayanthi', false),
+        ('2026-05-01', 'May Day (Labour Day)', false),
+        ('2026-05-28', 'Bakrid (Eid al-Adha)', false),
+        ('2026-06-26', 'Last Day of Moharam', false),
+        ('2026-08-15', 'Independence Day', false),
+        ('2026-08-21', 'Varamahalakshmi Vrata', false),
+        ('2026-08-26', 'Eid-Milad', false),
+        ('2026-09-04', 'Sri Krishna Janmashtami', false),
+        ('2026-09-14', 'Ganesh Chaturthi', false),
+        ('2026-10-02', 'Mahatma Gandhi Jayanthi', false),
+        ('2026-10-10', 'Mahalaya Amavasye', false),
+        ('2026-10-20', 'Ayudha Puja / Mahanavami', false),
+        ('2026-10-21', 'Vijayadashami (Dussehra)', false),
+        ('2026-10-26', 'Maharishi Valmiki Jayanthi', false),
+        ('2026-11-01', 'Karnataka Rajyotsava', false),
+        ('2026-11-10', 'Deepavali (Diwali)', false),
+        ('2026-11-27', 'Kanakadasa Jayanthi', false),
+        ('2026-12-25', 'Christmas Day', false),
+        ('2027-01-15', 'Makara Sankranti', false),
+        ('2027-01-26', 'Republic Day', false),
+        ('2027-03-06', 'Maha Shivaratri', false),
+        ('2027-03-10', 'Id-ul-Fitr (Ramzan)', false),
+        ('2027-03-23', 'Holi', true),
+        ('2027-03-26', 'Good Friday', false),
+        ('2027-04-07', 'Ugadi Festival', false),
+        ('2027-04-14', 'Dr. B.R. Ambedkar Jayanthi', false),
+        ('2027-05-01', 'May Day (Labour Day)', false),
+        ('2027-05-17', 'Bakrid (Eid al-Adha)', false),
+        ('2027-06-16', 'Last Day of Moharam', false),
+        ('2027-08-15', 'Independence Day', false),
+        ('2027-09-04', 'Ganesh Chaturthi', false),
+        ('2027-09-29', 'Mahalaya Amavasye', false),
+        ('2027-10-02', 'Mahatma Gandhi Jayanthi', false),
+        ('2027-10-09', 'Dussehra (Vijaya Dashmi)', false),
+        ('2027-10-15', 'Valmiki Jayanthi', false),
+        ('2027-10-28', 'Naraka Chaturdashi', false),
+        ('2027-10-29', 'Deepavali (Diwali)', false),
+        ('2027-10-30', 'Balipadyami / Deepavali', false),
+        ('2027-11-01', 'Karnataka Rajyotsava', false),
+        ('2027-11-16', 'Kanakadasa Jayanthi', false),
+        ('2027-12-25', 'Christmas Day', false),
+      ];
+      final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      for (final h in defaults) {
+        await db.customStatement(
+          'INSERT INTO holidays (workspace_id, name, date, is_optional, created_at) VALUES (1, ?, ?, ?, ?)',
+          [h.$2, h.$1, h.$3 ? 1 : 0, nowSeconds],
+        );
       }
     } catch (_) {}
+  }
 
-    // Ensure sample CRM follow-ups
+  Future<void> _cleanupDummyCrmAndBellData() async {
     try {
-      final existingFollowUps = await db.customSelect('SELECT id FROM crm_follow_ups;').get();
-      if (existingFollowUps.isEmpty) {
-        final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        final dueTomorrowSeconds = nowSeconds + 86400;
-        await db.customStatement('''
-          INSERT OR IGNORE INTO crm_follow_ups (
-            id, workspace_id, lead_id, employee_id, scheduled_date, status, remarks, created_at
-          ) VALUES (
-            1, 1, 1, 1, ?, 'pending', 'Confirm weekend site visit logistics and vehicle pickup', ?
-          );
-        ''', [dueTomorrowSeconds, nowSeconds]);
-      }
-    } catch (_) {}
-
-    // Ensure sample Quotation
-    try {
-      final existingQuotes = await db.select(db.quotations).get();
-      if (existingQuotes.isEmpty) {
-        final now = DateTime.now();
-        await db.into(db.quotations).insert(
-              QuotationsCompanion.insert(
-                id: const Value(1),
-                workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-                quotationNumber: 'QT-2026-0001',
-                customerName: 'Ramesh Kulkarni',
-                customerPhone: '9845112233',
-                leadId: const Value(1),
-                quotationDate: Value(now),
-                validUntil: now.add(const Duration(days: 15)),
-                subtotal: 1200000.0,
-                totalAmount: 1200000.0,
-                status: const Value('sent'),
-                terms: const Value('Valid for 15 days. Payment schedule as per agreement milestone.'),
-                notes: const Value('Quotation for Farmland Plot VK-P1-A01 (2400 sq ft) with Sandalwood plantation.'),
-                createdAt: Value(now),
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-        await db.into(db.quotationItems).insert(
-              QuotationItemsCompanion.insert(
-                quotationId: 1,
-                itemType: const Value('plot'),
-                referenceId: const Value(1),
-                description: 'Plot VK-P1-A01 (2400 sq ft Sandalwood Estate)',
-                quantity: const Value(1.0),
-                unitPrice: 1200000.0,
-                total: 1200000.0,
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-      }
-    } catch (_) {}
-
-    // Ensure sample Plot Booking
-    try {
-      final existingBookings = await db.select(db.plotBookings).get();
-      if (existingBookings.isEmpty) {
-        final now = DateTime.now();
-        await db.into(db.plotBookings).insert(
-              PlotBookingsCompanion.insert(
-                id: const Value(1),
-                workspaceId: DarviCorporateInfo.primaryWorkspaceId,
-                bookingNumber: 'BK-2026-0001',
-                plotId: 3, // Plot A-03
-                customerId: 1,
-                employeeId: const Value(1),
-                bookingDate: Value(now),
-                totalPlotValue: 1200000.0,
-                bookingAmount: 100000.0,
-                paymentAccountId: const Value(1),
-                paymentMode: const Value('upi'),
-                referenceNo: const Value('UPI/2026/99812'),
-                status: const Value('booked'),
-                notes: const Value('Token advance paid. Balance in 3 milestone installments.'),
-                createdAt: Value(now),
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-        await db.into(db.bookingInstallments).insert(
-              BookingInstallmentsCompanion.insert(
-                bookingId: 1,
-                installmentNumber: 1,
-                title: 'Token Advance',
-                dueDate: now,
-                amount: 100000.0,
-                paidAmount: const Value(100000.0),
-                paidDate: Value(now),
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-        await db.into(db.bookingInstallments).insert(
-              BookingInstallmentsCompanion.insert(
-                bookingId: 1,
-                installmentNumber: 2,
-                title: 'Agreement Milestone (40%)',
-                dueDate: now.add(const Duration(days: 30)),
-                amount: 480000.0,
-                paidAmount: const Value(0.0),
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-      }
+      await db.customStatement(
+        "DELETE FROM crm_follow_ups WHERE remarks = 'Confirm weekend site visit logistics and vehicle pickup'",
+      );
+      await db.customStatement(
+        "DELETE FROM site_visits WHERE feedback = 'Customer interested in soil health report and boundary fencing.'",
+      );
+      await db.customStatement(
+        "DELETE FROM leads WHERE phone IN ('9845112233', '9448223344') AND name IN ('Ramesh Kulkarni', 'Ananya Patil')",
+      );
+      await db.customStatement(
+        "DELETE FROM quotations WHERE quotation_number = 'QT-2026-0001' AND customer_name = 'Ramesh Kulkarni'",
+      );
+      await db.customStatement(
+        "DELETE FROM plot_bookings WHERE booking_number = 'BK-2026-0001'",
+      );
     } catch (_) {}
   }
 
@@ -634,6 +434,9 @@ class SeedData {
 
     final now = DateTime.now();
     final existingProducts = await db.select(db.products).get();
+    if (existingProducts.isNotEmpty) {
+      return;
+    }
     final existingSkus = existingProducts.map((p) => p.sku).toSet();
 
     final products = <ProductsCompanion>[
@@ -702,35 +505,8 @@ class SeedData {
           workspaceId: const Value(1),
           name: 'Walk-in Customer',
           phone: const Value('9988000000'),
-          notes: const Value('Default customer'),
+          notes: const Value('Default counter customer'),
           balance: const Value(0),
-        ),
-        CustomersCompanion.insert(
-          workspaceId: const Value(1),
-          name: 'Karnataka Agro Agency',
-          phone: const Value('9845012345'),
-          notes: const Value('Wholesale buyer'),
-          balance: const Value(0),
-        ),
-        CustomersCompanion.insert(
-          workspaceId: const Value(1),
-          name: 'Hubli Farmers Association',
-          phone: const Value('9448098765'),
-          notes: const Value('Cooperative society'),
-          balance: const Value(500),
-        ),
-      ], mode: InsertMode.insertOrIgnore);
-
-      batch.insertAll(db.suppliers, [
-        SuppliersCompanion.insert(
-          workspaceId: const Value(1),
-          name: 'Hubli Agri Inputs Wholesale',
-          phone: const Value('08362255441'),
-        ),
-        SuppliersCompanion.insert(
-          workspaceId: const Value(1),
-          name: 'Dharwad Seed Distributors',
-          phone: const Value('08362441122'),
         ),
       ], mode: InsertMode.insertOrIgnore);
     });

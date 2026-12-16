@@ -1,15 +1,51 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../domain/entities/app_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
+
+class BulkStockInItem {
+  const BulkStockInItem({
+    required this.productId,
+    required this.quantity,
+    required this.costPrice,
+    this.batchNumber,
+    this.expiryDate,
+    this.notes,
+  });
+
+  final int productId;
+  final int quantity;
+  final double costPrice;
+  final String? batchNumber;
+  final DateTime? expiryDate;
+  final String? notes;
+}
+
+class BulkImportResult {
+  const BulkImportResult({
+    required this.created,
+    required this.updated,
+    required this.failed,
+    this.errors = const [],
+  });
+
+  final int created;
+  final int updated;
+  final int failed;
+  final List<String> errors;
+}
 
 class ProductsState extends Equatable {
   const ProductsState({
     this.loading = false,
     this.error,
+    this.successMessage,
     this.products = const [],
     this.filteredProducts = const [],
     this.categories = const [],
@@ -22,6 +58,7 @@ class ProductsState extends Equatable {
 
   final bool loading;
   final String? error;
+  final String? successMessage;
   final List<ProductView> products;
   final List<ProductView> filteredProducts;
   final List<CategoryModel> categories;
@@ -42,6 +79,8 @@ class ProductsState extends Equatable {
     bool? loading,
     String? error,
     bool clearError = false,
+    String? successMessage,
+    bool clearSuccess = false,
     List<ProductView>? products,
     List<ProductView>? filteredProducts,
     List<CategoryModel>? categories,
@@ -55,6 +94,7 @@ class ProductsState extends Equatable {
     return ProductsState(
       loading: loading ?? this.loading,
       error: clearError ? null : error ?? this.error,
+      successMessage: clearSuccess ? null : successMessage ?? this.successMessage,
       products: products ?? this.products,
       filteredProducts: filteredProducts ?? this.filteredProducts,
       categories: categories ?? this.categories,
@@ -72,6 +112,7 @@ class ProductsState extends Equatable {
   List<Object?> get props => [
         loading,
         error,
+        successMessage,
         products,
         filteredProducts,
         categories,
@@ -84,17 +125,63 @@ class ProductsState extends Equatable {
 }
 
 class ProductsCubit extends Cubit<ProductsState> {
-  ProductsCubit(this._productRepository) : super(const ProductsState());
+  ProductsCubit(this._productRepository) : super(const ProductsState()) {
+    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {
+        'all',
+        'products',
+        'categories',
+        'product_batches',
+        'stock_movements',
+        'purchases',
+        'purchase_invoices',
+        'sales',
+      }.contains(table)) {
+        _reloadSilently();
+      }
+    });
+  }
 
   final ProductRepository _productRepository;
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   void toggleViewMode() {
     emit(state.copyWith(isGridView: !state.isGridView));
   }
 
-  Future<void> load() async {
+  Future<void> _reloadSilently() async {
+    try {
+      final categories = await _productRepository.getCategories();
+      final products = await _productRepository.getProducts(filter: state.filter);
+      final batches = await _productRepository.getBatches();
+      final movements = await _productRepository.getStockMovements(limit: 50);
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            categories: categories,
+            products: products,
+            filteredProducts: products,
+            batches: batches,
+            stockMovements: movements,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> load({bool syncRemote = false}) async {
     emit(state.copyWith(loading: true, clearError: true));
     try {
+      if (syncRemote) {
+        await SupabaseSyncService.refreshFromRemoteNow();
+      }
       final categories = await _productRepository.getCategories();
       final products = await _productRepository.getProducts(filter: state.filter);
       final batches = await _productRepository.getBatches();
@@ -271,7 +358,7 @@ class ProductsCubit extends Cubit<ProductsState> {
   }
 
   Future<void> applyStockMovement(StockMovementInput input) async {
-    emit(state.copyWith(loading: true, clearError: true));
+    emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
     try {
       await _productRepository.addStockMovement(input);
       await load();
@@ -280,5 +367,117 @@ class ProductsCubit extends Cubit<ProductsState> {
     } catch (e) {
       emit(state.copyWith(loading: false, error: e.toString()));
     }
+  }
+
+  /// Bulk inward stock for multiple products at once (creates batches, movements, and syncs to Supabase).
+  Future<int> bulkStockIn(List<BulkStockInItem> items, {String? reason}) async {
+    if (items.isEmpty) return 0;
+    emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
+    int processed = 0;
+    try {
+      for (final item in items) {
+        if (item.quantity <= 0) continue;
+        await _productRepository.inwardStock(
+          productId: item.productId,
+          quantity: item.quantity,
+          costPrice: item.costPrice,
+          batchNumber: item.batchNumber,
+          expiryDate: item.expiryDate,
+          notes: item.notes ?? reason ?? 'Bulk Stock-In',
+        );
+        processed++;
+      }
+      await load();
+      emit(state.copyWith(
+        successMessage: 'Bulk Stock-In completed for $processed item${processed == 1 ? '' : 's'} & synced!',
+      ));
+      return processed;
+    } on AppException catch (e) {
+      emit(state.copyWith(loading: false, error: e.message));
+      return processed;
+    } catch (e) {
+      emit(state.copyWith(loading: false, error: e.toString()));
+      return processed;
+    }
+  }
+
+  /// Bulk create or update products (used by Bulk New Products & CSV Import).
+  /// Auto-creates missing categories by name and syncs every product to Supabase.
+  Future<BulkImportResult> bulkUpsertProducts(List<({ProductUpsertInput input, String? categoryName})> rows) async {
+    if (rows.isEmpty) {
+      return const BulkImportResult(created: 0, updated: 0, failed: 0);
+    }
+    emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
+    int created = 0;
+    int updated = 0;
+    int failed = 0;
+    final errors = <String>[];
+
+    try {
+      var cats = await _productRepository.getCategories();
+      final catMap = <String, int>{
+        for (final c in cats) c.name.trim().toLowerCase(): c.id,
+      };
+      final existingBySku = <String, ProductView>{
+        for (final p in state.products) p.sku.trim().toLowerCase(): p,
+      };
+
+      for (int i = 0; i < rows.length; i++) {
+        final row = rows[i];
+        try {
+          int? catId = row.input.categoryId;
+          final catName = row.categoryName?.trim();
+          if (catId == null && catName != null && catName.isNotEmpty) {
+            final key = catName.toLowerCase();
+            if (catMap.containsKey(key)) {
+              catId = catMap[key];
+            } else {
+              catId = await _productRepository.addCategory(catName);
+              catMap[key] = catId;
+            }
+          }
+
+          final skuKey = row.input.sku.trim().toLowerCase();
+          final existing = existingBySku[skuKey];
+          final finalInput = ProductUpsertInput(
+            id: existing?.id ?? row.input.id,
+            name: row.input.name.trim(),
+            sku: row.input.sku.trim(),
+            barcode: row.input.barcode,
+            categoryId: catId ?? existing?.categoryId,
+            cost: row.input.cost,
+            price: row.input.price,
+            stockQty: row.input.stockQty,
+            lowStockThreshold: row.input.lowStockThreshold,
+            unit: row.input.unit,
+            notes: row.input.notes,
+            hsnCode: row.input.hsnCode,
+            gstRate: row.input.gstRate,
+            isActive: row.input.isActive,
+            mrp: row.input.mrp,
+            brand: row.input.brand,
+          );
+
+          await _productRepository.upsertProduct(finalInput);
+          if (existing != null) {
+            updated++;
+          } else {
+            created++;
+          }
+        } catch (e) {
+          failed++;
+          errors.add('Row ${i + 1} (${row.input.name}): $e');
+        }
+      }
+
+      await load();
+      emit(state.copyWith(
+        successMessage: 'Bulk import done: $created added, $updated updated${failed > 0 ? ', $failed failed' : ''}.',
+      ));
+    } catch (e) {
+      emit(state.copyWith(loading: false, error: e.toString()));
+    }
+
+    return BulkImportResult(created: created, updated: updated, failed: failed, errors: errors);
   }
 }

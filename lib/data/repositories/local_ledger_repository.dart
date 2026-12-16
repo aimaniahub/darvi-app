@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../local/db/app_database.dart';
 import '../../domain/repositories/repositories.dart';
 
@@ -62,6 +65,19 @@ class LocalLedgerRepository implements LedgerRepository {
           entry.narration,
           entrySeconds,
         ]);
+
+        if (entry.accountId != null) {
+          final isDebit = entry.debit > 0;
+          final amt = isDebit ? entry.debit : entry.credit;
+          unawaited(SupabaseSyncService().pushLedgerEntry(
+            entryType: isDebit ? 'debit' : 'credit',
+            category: entry.transactionType,
+            amount: amt,
+            referenceType: entry.referenceType,
+            referenceId: entry.referenceId,
+            description: entry.narration,
+          ));
+        }
       }
     });
   }

@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
@@ -8,6 +13,8 @@ import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/supabase_sync_service.dart';
+import '../../../../core/services/thermal_printer_service.dart';
+import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
 
@@ -99,6 +106,7 @@ class _BilledInvoicesAnalyticsPageState
   final TextEditingController _searchCtrl = TextEditingController();
   final SupabaseSyncService _syncService = SupabaseSyncService();
   RealtimeChannel? _salesChannel;
+  StreamSubscription<String>? _localSyncSub;
 
   @override
   void initState() {
@@ -110,13 +118,81 @@ class _BilledInvoicesAnalyticsPageState
         if (mounted) _load();
       },
     );
+    _localSyncSub = SupabaseSyncService.onTableChanged.listen((table) {
+      if (mounted && (table == 'sales' || table == 'all')) {
+        _load();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _localSyncSub?.cancel();
     _syncService.unsubscribe(_salesChannel);
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _reprintInvoice(int saleId) async {
+    try {
+      final deps = AppScope.of(context);
+      final detail = await deps.salesRepository.getInvoiceDetail(saleId);
+      if (detail == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invoice details not found')),
+          );
+        }
+        return;
+      }
+      final settings = context.read<AppCubit>().state.settings;
+      final profile = await deps.settingsRepository.getBusinessProfile();
+      final paperWidth = profile.paperWidthMm >= 80
+          ? ReceiptPaperWidth.mm80
+          : ReceiptPaperWidth.mm58;
+
+      final thermalPrinted = await deps.receiptPdfService.printThermalReceipt(
+        sale: detail.sale,
+        items: detail.items,
+        businessName: profile.businessName,
+        gstin: profile.gstin,
+        address: profile.address,
+        phone: profile.phone,
+        receiptSlogan: profile.businessSlogan,
+        receiptTerms: profile.invoiceFooter,
+        logoPath: profile.logoPath,
+        paperWidth: paperWidth,
+      );
+      if (thermalPrinted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Receipt ${detail.sale.invoiceNo} sent to thermal printer')),
+          );
+        }
+        return;
+      }
+
+      final bytes = await deps.receiptPdfService.generateReceiptBytes(
+        sale: detail.sale,
+        items: detail.items,
+        storeName: profile.businessName,
+        header: '${profile.address}\nGSTIN: ${profile.gstin} | Ph: ${profile.phone}',
+        footer: '${profile.businessSlogan}\n${profile.invoiceFooter}',
+        currency: settings.currency,
+        logoPath: profile.logoPath,
+        paperWidth: paperWidth,
+      );
+      await Printing.layoutPdf(
+        name: '${detail.sale.invoiceNo}.pdf',
+        onLayout: (_) async => bytes,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not reprint receipt: $e')),
+        );
+      }
+    }
   }
 
   DateTime _parseDt(dynamic raw) {
@@ -132,6 +208,15 @@ class _BilledInvoicesAnalyticsPageState
     return DateTime.now();
   }
 
+  bool get _isAdminOrManager {
+    try {
+      final role = context.read<AppCubit>().currentRole;
+      return role == UserRole.admin || role == UserRole.manager;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -140,18 +225,38 @@ class _BilledInvoicesAnalyticsPageState
     try {
       final deps = AppScope.of(context);
       final db = deps.database;
+      final appCubit = context.read<AppCubit>();
+      final isAdmin = appCubit.currentRole == UserRole.admin ||
+          appCubit.currentRole == UserRole.manager;
+      final session = appCubit.state.session;
 
       final employees = await deps.employeeRepository.getEmployees();
       final categories = await deps.productRepository.getCategories();
 
       final empMap = {for (final e in employees) e.id: e};
 
+      String saleWhere = '';
+      final saleVars = <Variable>[];
+      if (!isAdmin) {
+        if (session?.userId != null) {
+          saleWhere = 'WHERE s.employee_id = ?';
+          saleVars.add(Variable.withInt(session!.userId!));
+        } else if (session?.displayName != null &&
+            session!.displayName!.trim().isNotEmpty) {
+          saleWhere = 'WHERE LOWER(COALESCE(s.cashier_name, \'\')) = ?';
+          saleVars.add(Variable.withString(session.displayName!.trim().toLowerCase()));
+        } else {
+          saleWhere = 'WHERE 1 = 0';
+        }
+      }
+
       final saleRows = await db.customSelect('''
         SELECT s.*, COALESCE(c.name, 'Walk-in Customer') AS customer_name
         FROM sales s
         LEFT JOIN customers c ON c.id = s.customer_id
+        $saleWhere
         ORDER BY s.created_at DESC, s.id DESC
-      ''', readsFrom: {}).get();
+      ''', variables: saleVars, readsFrom: {}).get();
 
       final itemRows = await db.customSelect('''
         SELECT si.*, p.category_id, COALESCE(cat.name, 'Uncategorized') AS category_name
@@ -526,32 +631,34 @@ class _BilledInvoicesAnalyticsPageState
                               // 2x2 Compact Filter Grid
                               Row(
                                 children: [
-                                  Expanded(
-                                    child: DropdownButtonFormField<int?>(
-                                      isExpanded: true,
-                                      value: _selectedEmployeeId,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Nursery Staff',
-                                        isDense: true,
-                                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                        border: OutlineInputBorder(),
-                                      ),
-                                      items: [
-                                        const DropdownMenuItem<int?>(
-                                          value: null,
-                                          child: Text('All Staff', overflow: TextOverflow.ellipsis),
+                                  if (_isAdminOrManager) ...[
+                                    Expanded(
+                                      child: DropdownButtonFormField<int?>(
+                                        isExpanded: true,
+                                        value: _selectedEmployeeId,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Nursery Staff',
+                                          isDense: true,
+                                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          border: OutlineInputBorder(),
                                         ),
-                                        ..._employees.map(
-                                          (e) => DropdownMenuItem<int?>(
-                                            value: e.id,
-                                            child: Text(e.name, overflow: TextOverflow.ellipsis),
+                                        items: [
+                                          const DropdownMenuItem<int?>(
+                                            value: null,
+                                            child: Text('All Staff', overflow: TextOverflow.ellipsis),
                                           ),
-                                        ),
-                                      ],
-                                      onChanged: (v) => setState(() => _selectedEmployeeId = v),
+                                          ..._employees.map(
+                                            (e) => DropdownMenuItem<int?>(
+                                              value: e.id,
+                                              child: Text(e.name, overflow: TextOverflow.ellipsis),
+                                            ),
+                                          ),
+                                        ],
+                                        onChanged: (v) => setState(() => _selectedEmployeeId = v),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
+                                    const SizedBox(width: AppSpacing.sm),
+                                  ],
                                   Expanded(
                                     child: DropdownButtonFormField<int?>(
                                       isExpanded: true,
@@ -776,12 +883,22 @@ class _BilledInvoicesAnalyticsPageState
                                               fontSize: 11,
                                               color: AppColors.textSecondary),
                                         ),
-                                        TextButton.icon(
-                                          icon: const Icon(TablerIcons.printer,
-                                              size: 16),
-                                          label: const Text('Receipt / Print'),
-                                          onPressed: () => context
-                                              .push('/reports/invoice/${inv.saleId}'),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (context.read<AppCubit>().isAdmin)
+                                              TextButton.icon(
+                                                icon: const Icon(TablerIcons.printer, size: 16),
+                                                label: const Text('Print Again'),
+                                                onPressed: () => _reprintInvoice(inv.saleId),
+                                              ),
+                                            TextButton.icon(
+                                              icon: const Icon(TablerIcons.receipt, size: 16),
+                                              label: const Text('Receipt / Print'),
+                                              onPressed: () => context
+                                                  .push('/reports/invoice/${inv.saleId}'),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),

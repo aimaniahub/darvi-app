@@ -1,18 +1,24 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../domain/entities/app_entities.dart';
 import '../../../pos/presentation/widgets/product_tile.dart' show ProductImageWidget;
 import '../cubit/products_cubit.dart';
+import '../widgets/bulk_inventory_dialog.dart';
 
 class ProductsPage extends StatelessWidget {
   const ProductsPage({super.key});
@@ -105,6 +111,14 @@ class _ProductsViewState extends State<_ProductsView> {
             ),
           );
         }
+        if (state.successMessage != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.successMessage!),
+              backgroundColor: AppColors.success,
+            ),
+          );
+        }
       },
       builder: (context, state) {
         final sortedProducts = _getSortedProducts(state.filteredProducts);
@@ -126,6 +140,21 @@ class _ProductsViewState extends State<_ProductsView> {
               ),
               if (isAdmin)
                 IconButton(
+                  tooltip: 'Bulk Add / Import',
+                  icon: const Icon(TablerIcons.packages, color: AppColors.primary),
+                  onPressed: () {
+                    final cubit = context.read<ProductsCubit>();
+                    showDialog(
+                      context: context,
+                      builder: (_) => BlocProvider.value(
+                        value: cubit,
+                        child: const BulkInventoryDialog(initialTab: 1),
+                      ),
+                    );
+                  },
+                ),
+              if (isAdmin)
+                IconButton(
                   tooltip: 'Manage Categories',
                   icon: const Icon(TablerIcons.category, color: AppColors.textPrimary),
                   onPressed: () => _showCategoryManager(context),
@@ -133,7 +162,7 @@ class _ProductsViewState extends State<_ProductsView> {
               IconButton(
                 tooltip: 'Refresh',
                 icon: const Icon(TablerIcons.refresh, color: AppColors.textPrimary),
-                onPressed: () => context.read<ProductsCubit>().load(),
+                onPressed: () => context.read<ProductsCubit>().load(syncRemote: true),
               ),
             ],
           ),
@@ -150,7 +179,7 @@ class _ProductsViewState extends State<_ProductsView> {
                 )
               : null,
           body: RefreshIndicator(
-            onRefresh: () => context.read<ProductsCubit>().load(),
+            onRefresh: () => context.read<ProductsCubit>().load(syncRemote: true),
             child: ListView(
               padding: const EdgeInsets.all(AppSpacing.lg),
               children: [
@@ -1526,6 +1555,38 @@ class _ProductsViewState extends State<_ProductsView> {
                           return;
                         }
 
+                        String? resolvedImagePath = pickedImagePath;
+                        if (resolvedImagePath != null &&
+                            resolvedImagePath.trim().isNotEmpty &&
+                            !resolvedImagePath.startsWith('http://') &&
+                            !resolvedImagePath.startsWith('https://')) {
+                          final uploadedUrl = await SupabaseSyncService().uploadProductImage(
+                            filePath: resolvedImagePath,
+                            sku: trimmedSku,
+                          );
+                          if (uploadedUrl != null && uploadedUrl.isNotEmpty) {
+                            resolvedImagePath = uploadedUrl;
+                          } else {
+                            // Persist local copy outside cache so Android doesn't purge it
+                            try {
+                              final src = File(resolvedImagePath);
+                              if (await src.exists()) {
+                                final dir = await getApplicationDocumentsDirectory();
+                                final imgDir = Directory(p.join(dir.path, 'product_images'));
+                                if (!await imgDir.exists()) {
+                                  await imgDir.create(recursive: true);
+                                }
+                                final ext = p.extension(resolvedImagePath).isNotEmpty
+                                    ? p.extension(resolvedImagePath)
+                                    : '.jpg';
+                                final dest = File(p.join(imgDir.path, '${trimmedSku}_${DateTime.now().millisecondsSinceEpoch}$ext'));
+                                await src.copy(dest.path);
+                                resolvedImagePath = dest.path;
+                              }
+                            } catch (_) {}
+                          }
+                        }
+
                         final input = ProductUpsertInput(
                           id: existing?.id,
                           name: trimmedName,
@@ -1538,7 +1599,7 @@ class _ProductsViewState extends State<_ProductsView> {
                           lowStockThreshold: int.tryParse(low.text.trim()) ?? 5,
                           unit: unit.text.trim().isEmpty ? 'piece' : unit.text.trim(),
                           notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
-                          imagePath: pickedImagePath,
+                          imagePath: resolvedImagePath,
                           hsnCode: hsnCode.text.trim().isEmpty ? null : hsnCode.text.trim(),
                           gstRate: gstRate,
                           isActive: isActive,

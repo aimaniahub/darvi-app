@@ -822,204 +822,77 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    'Print & Receipt Options',
+                    '58mm Thermal Print (Seznik)',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Auto-Print', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-                    const SizedBox(width: 4),
-                    Switch(
-                      value: state.autoPrintOnCheckout,
-                      activeTrackColor: const Color(0xFF135D44),
-                      onChanged: (val) => cubit.setAutoPrintOnCheckout(val),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    '58mm',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryDark,
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),
             const Divider(height: 20),
 
-            // Live Connection Status Card
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: state.isClenterConnected ? Colors.green.shade50 : Colors.amber.shade50,
-                borderRadius: AppRadii.sm,
-                border: Border.all(
-                  color: state.isClenterConnected ? Colors.green.shade300 : Colors.amber.shade300,
-                ),
+            DarviPrinterStatusCard(
+              printerName: state.connectedPrinterName ?? 'SSEZNIK2POS (58mm)',
+              isConnected: state.isPrinterConnected,
+              onTestPrint: state.isPrinterConnected ? () => cubit.printDiagnosticTicket() : null,
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                icon: const Icon(DarviIcons.refresh, size: 15),
+                label: const Text('Scan Seznik Bluetooth Printers', style: TextStyle(fontSize: 12)),
+                onPressed: () {
+                  cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
+                  cubit.setPaperWidth(ReceiptPaperWidth.mm58);
+                  cubit.refreshPrinters();
+                },
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        state.isClenterConnected ? TablerIcons.circleCheck : TablerIcons.alertTriangle,
-                        color: state.isClenterConnected ? Colors.green.shade700 : Colors.amber.shade900,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          state.isClenterConnected
-                              ? 'Cleanter App Connected & Ready'
-                              : 'Cleanter not connected',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: state.isClenterConnected ? Colors.green.shade900 : Colors.amber.shade900,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(TablerIcons.refresh, size: 18),
-                        tooltip: 'Check Cleanter Connection',
-                        onPressed: () => cubit.connectClenter(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    state.isClenterConnected
-                        ? 'Receipt will print smoothly to Cleanter local thermal service.'
-                        : 'Connect via Cleanter companion app or print smoothly via System Spooler without interruption.',
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
-                  ),
-                  if (!state.isClenterConnected) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.amber.shade800,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            minimumSize: const Size(0, 32),
-                          ),
-                          icon: const Icon(TablerIcons.refresh, size: 14),
-                          label: const Text('Connect Cleanter', style: TextStyle(fontSize: 11)),
-                          onPressed: () => cubit.connectClenter(),
-                        ),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            minimumSize: const Size(0, 32),
-                          ),
-                          icon: const Icon(TablerIcons.printer, size: 14),
-                          label: const Text('Use System Spooler', style: TextStyle(fontSize: 11)),
-                          onPressed: () => cubit.setPrintTransportMode(PrintTransportMode.systemSpooler),
-                        ),
-                      ],
+            ),
+            if (state.pairedPrinters.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: state.pairedPrinters.map((dev) {
+                  final isCurrent = state.connectedPrinterAddress == dev.address && state.isPrinterConnected;
+                  return ActionChip(
+                    avatar: Icon(
+                      isCurrent ? DarviIcons.checkCircle : DarviIcons.printer,
+                      size: 16,
+                      color: isCurrent ? AppColors.success : AppColors.primary,
                     ),
-                  ],
-                ],
+                    label: Text('${dev.name} (${dev.address})', style: const TextStyle(fontSize: 11.5)),
+                    onPressed: () {
+                      cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
+                      cubit.setPaperWidth(ReceiptPaperWidth.mm58);
+                      cubit.connectPrinter(dev);
+                    },
+                  );
+                }).toList(),
               ),
-            ),
-
-            const SizedBox(height: AppSpacing.md),
-
-            // Transport Mode Selector
-            const Text(
-              'Print Transport:',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                ChoiceChip(
-                  label: const Text('Bluetooth 58mm'),
-                  selected: state.printTransportMode == PrintTransportMode.bluetoothDirect,
-                  onSelected: (_) {
-                    cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
-                    cubit.refreshPrinters();
-                  },
-                ),
-                ChoiceChip(
-                  label: const Text('System Spooler'),
-                  selected: state.printTransportMode == PrintTransportMode.systemSpooler,
-                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.systemSpooler),
-                ),
-              ],
-            ),
-
-            if (state.printTransportMode == PrintTransportMode.bluetoothDirect) ...[
-              const SizedBox(height: AppSpacing.sm),
-              DarviPrinterStatusCard(
-                printerName: state.connectedPrinterName ?? 'SSEZNIK2POS / BT Thermal',
-                isConnected: state.isPrinterConnected,
-                onTestPrint: state.isPrinterConnected ? () => cubit.printDiagnosticTicket() : null,
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(DarviIcons.refresh, size: 15),
-                      label: const Text('Scan Paired Printers', style: TextStyle(fontSize: 12)),
-                      onPressed: () => cubit.refreshPrinters(),
-                    ),
-                  ),
-                ],
-              ),
-              if (state.pairedPrinters.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: state.pairedPrinters.map((dev) {
-                    final isCurrent = state.connectedPrinterAddress == dev.address && state.isPrinterConnected;
-                    return ActionChip(
-                      avatar: Icon(
-                        isCurrent ? DarviIcons.checkCircle : DarviIcons.printer,
-                        size: 16,
-                        color: isCurrent ? AppColors.success : AppColors.primary,
-                      ),
-                      label: Text('${dev.name} (${dev.address})', style: const TextStyle(fontSize: 11.5)),
-                      onPressed: () => cubit.connectPrinter(dev),
-                    );
-                  }).toList(),
-                ),
-              ],
             ],
 
             const SizedBox(height: AppSpacing.md),
 
-            // Receipt Paper Format
-            const Text(
-              'Receipt Paper Format:',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                ChoiceChip(
-                  label: const Text('58mm Thermal (SSEZNIK2POS)'),
-                  selected: state.paperWidth == ReceiptPaperWidth.mm58,
-                  onSelected: (_) => cubit.setPaperWidth(ReceiptPaperWidth.mm58),
-                ),
-                ChoiceChip(
-                  label: const Text('80mm Thermal'),
-                  selected: state.paperWidth == ReceiptPaperWidth.mm80,
-                  onSelected: (_) => cubit.setPaperWidth(ReceiptPaperWidth.mm80),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: AppSpacing.md),
-
-            // Direct 1-Click Print Receipt Button
+            // Direct 1-Click Print 58mm Receipt Button
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF135D44),
@@ -1029,22 +902,16 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
               ),
               icon: const Icon(TablerIcons.printer, size: 18),
               label: const Text(
-                'Print Receipt Now',
+                'Print 58mm Receipt',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
-              onPressed: state.receiptProcessing ? null : () => cubit.printReceiptSmooth(),
-            ),
-
-            const SizedBox(height: AppSpacing.xs),
-
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 38),
-                shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
-              ),
-              icon: const Icon(TablerIcons.fileInvoice, size: 16),
-              label: const Text('Print A4 Tax Invoice (PDF)', style: TextStyle(fontSize: 12)),
-              onPressed: state.receiptProcessing ? null : () => cubit.printA4Pdf(),
+              onPressed: state.receiptProcessing
+                  ? null
+                  : () {
+                      cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
+                      cubit.setPaperWidth(ReceiptPaperWidth.mm58);
+                      cubit.printReceiptSmooth();
+                    },
             ),
 
             if (state.receiptProcessing) ...[

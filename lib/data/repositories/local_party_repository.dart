@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../local/db/app_database.dart';
 import '../../domain/repositories/repositories.dart';
 import 'local_ledger_repository.dart';
@@ -367,6 +368,11 @@ class LocalPartyRepository implements PartyRepository {
           workspaceId,
         ]);
       }
+      await SupabaseSyncService().pushCustomer(
+        name: name.trim(),
+        phone: (phone ?? '').trim(),
+        address: address?.trim(),
+      );
       return customerId;
     });
   }
@@ -529,6 +535,13 @@ class LocalPartyRepository implements PartyRepository {
           workspaceId,
         ]);
       }
+      await SupabaseSyncService().pushSupplier(
+        name: name.trim(),
+        phone: phone?.trim(),
+        email: email?.trim(),
+        gstin: gstin?.trim().toUpperCase(),
+        address: address?.trim(),
+      );
       return supplierId;
     });
   }

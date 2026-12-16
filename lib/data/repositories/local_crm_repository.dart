@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
+import '../../core/services/supabase_sync_service.dart';
 import '../../domain/repositories/repositories.dart';
 import '../local/db/app_database.dart';
 
@@ -156,6 +159,17 @@ class LocalCrmRepository implements CrmRepository {
       );
     } catch (_) {}
 
+    await SupabaseSyncService().pushLead(
+      name: name,
+      phone: phone,
+      email: email,
+      source: source,
+      stage: stage,
+      requirements: requirements,
+      budget: budget,
+      nextFollowUpDate: nextFollowUpDate,
+    );
+
     // Auto-create initial follow-up task if nextFollowUpDate is scheduled
     if (nextFollowUpDate != null) {
       try {
@@ -215,6 +229,13 @@ class LocalCrmRepository implements CrmRepository {
             createdAt: Value(DateTime.now()),
           ),
         );
+    unawaited(SupabaseSyncService().pushCrmSubRecord(
+      table: 'lead_activities',
+      data: {
+        'activity_type': activityType,
+        'notes': notes,
+      },
+    ));
   }
 
   @override
@@ -261,6 +282,14 @@ class LocalCrmRepository implements CrmRepository {
       activityType: 'site_visit',
       notes: 'Site visit scheduled for ${scheduledDate.toLocal()}',
     );
+    unawaited(SupabaseSyncService().pushCrmSubRecord(
+      table: 'site_visits',
+      data: {
+        'visit_date': scheduledDate.toIso8601String(),
+        'status': status,
+        if (feedback != null) 'feedback': feedback,
+      },
+    ));
 
     return id;
   }
@@ -452,6 +481,14 @@ class LocalCrmRepository implements CrmRepository {
 
     final res = await db.customSelect(sql, variables: vars).getSingle();
     final followUpId = res.data['id'] as int;
+    unawaited(SupabaseSyncService().pushCrmSubRecord(
+      table: 'crm_follow_ups',
+      data: {
+        'due_date': scheduledDate.toIso8601String(),
+        'status': 'pending',
+        if (remarks != null) 'notes': remarks,
+      },
+    ));
 
     if (leadId != null && leadId > 0) {
       await logLeadActivity(
@@ -593,6 +630,14 @@ class LocalCrmRepository implements CrmRepository {
     ''';
 
     final res = await db.customSelect(sql, variables: vars).getSingle();
+    unawaited(SupabaseSyncService().pushCrmSubRecord(
+      table: 'crm_documents',
+      data: {
+        'title': title,
+        'file_path': filePath,
+        'doc_type': documentType,
+      },
+    ));
     return res.data['id'] as int;
   }
 

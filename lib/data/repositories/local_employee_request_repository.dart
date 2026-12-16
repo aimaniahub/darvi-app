@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/models/app_models.dart';
 import '../../core/models/employee_request_model.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../../domain/repositories/repositories.dart';
 import '../local/db/app_database.dart';
 
@@ -70,7 +71,8 @@ class LocalEmployeeRequestRepository {
     };
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    return _db.customInsert(
+    final payloadStr = jsonEncode(payload);
+    final reqId = await _db.customInsert(
       '''
       INSERT INTO employee_requests (
         request_type, reference_no, employee_name, customer_id, customer_name,
@@ -84,11 +86,21 @@ class LocalEmployeeRequestRepository {
         customerId != null ? Variable.withInt(customerId) : const Variable<int>(null),
         Variable.withString(customerName),
         customerPhone != null ? Variable.withString(customerPhone) : const Variable<String>(null),
-        Variable.withString(jsonEncode(payload)),
+        Variable.withString(payloadStr),
         Variable.withReal(totalAmount),
         Variable.withInt(nowMs),
       ],
     );
+    await SupabaseSyncService().pushEmployeeRequest(
+      referenceNo: refNo,
+      requestType: 'bill',
+      employeeName: employeeName,
+      customerName: customerName,
+      payloadJson: payloadStr,
+      totalAmount: totalAmount,
+      status: 'pending',
+    );
+    return reqId;
   }
 
   Future<int> submitQuotationRequest({
@@ -109,7 +121,8 @@ class LocalEmployeeRequestRepository {
     };
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    return _db.customInsert(
+    final payloadStr = jsonEncode(payload);
+    final reqId = await _db.customInsert(
       '''
       INSERT INTO employee_requests (
         request_type, reference_no, employee_name, customer_name,
@@ -122,22 +135,45 @@ class LocalEmployeeRequestRepository {
         Variable.withString(employeeName),
         Variable.withString(customerName),
         customerPhone != null ? Variable.withString(customerPhone) : const Variable<String>(null),
-        Variable.withString(jsonEncode(payload)),
+        Variable.withString(payloadStr),
         Variable.withReal(totalAmount),
         Variable.withInt(quotationId),
         Variable.withInt(nowMs),
       ],
     );
+    await SupabaseSyncService().pushEmployeeRequest(
+      referenceNo: quotationNumber,
+      requestType: 'quotation',
+      employeeName: employeeName,
+      customerName: customerName,
+      payloadJson: payloadStr,
+      totalAmount: totalAmount,
+      status: 'pending',
+    );
+    return reqId;
   }
 
-  Future<List<EmployeeRequestModel>> getRequests({String? statusFilter}) async {
+  Future<List<EmployeeRequestModel>> getRequests({
+    String? statusFilter,
+    String? employeeNameFilter,
+  }) async {
     await _db.ensureEmployeeRequestsTable();
-    final hasFilter = statusFilter != null && statusFilter.isNotEmpty && statusFilter != 'all';
+    final hasStatus = statusFilter != null && statusFilter.isNotEmpty && statusFilter != 'all';
+    final hasEmp = employeeNameFilter != null && employeeNameFilter.trim().isNotEmpty;
+    final whereParts = <String>[];
+    final vars = <Variable>[];
+    if (hasStatus) {
+      whereParts.add('status = ?');
+      vars.add(Variable.withString(statusFilter));
+    }
+    if (hasEmp) {
+      whereParts.add('LOWER(employee_name) = ?');
+      vars.add(Variable.withString(employeeNameFilter.trim().toLowerCase()));
+    }
+    final whereSql = whereParts.isEmpty ? '' : 'WHERE ${whereParts.join(' AND ')}';
     final rows = await _db.customSelect(
-      hasFilter
-          ? 'SELECT * FROM employee_requests WHERE status = ? ORDER BY created_at DESC'
-          : 'SELECT * FROM employee_requests ORDER BY created_at DESC',
-      variables: hasFilter ? [Variable.withString(statusFilter)] : [],
+      'SELECT * FROM employee_requests $whereSql ORDER BY created_at DESC',
+      variables: vars,
     ).get();
 
     return rows.map((row) {
@@ -249,6 +285,17 @@ class LocalEmployeeRequestRepository {
         Variable.withInt(request.id),
       ],
     );
+    await SupabaseSyncService().pushEmployeeRequest(
+      referenceNo: request.referenceNo,
+      requestType: request.requestType,
+      employeeName: request.employeeName,
+      customerName: request.customerName,
+      payloadJson: request.payloadJson,
+      totalAmount: request.totalAmount,
+      status: 'approved',
+      adminNote: adminNote,
+      reviewedAt: DateTime.now(),
+    );
   }
 
   Future<void> rejectRequest(EmployeeRequestModel request, {String? adminNote}) async {
@@ -270,6 +317,17 @@ class LocalEmployeeRequestRepository {
         Variable.withInt(nowMs),
         Variable.withInt(request.id),
       ],
+    );
+    await SupabaseSyncService().pushEmployeeRequest(
+      referenceNo: request.referenceNo,
+      requestType: request.requestType,
+      employeeName: request.employeeName,
+      customerName: request.customerName,
+      payloadJson: request.payloadJson,
+      totalAmount: request.totalAmount,
+      status: 'rejected',
+      adminNote: adminNote,
+      reviewedAt: DateTime.now(),
     );
   }
 }

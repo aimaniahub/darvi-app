@@ -214,7 +214,10 @@ class AppDependencies {
     final printerService = StubPrinterService();
     final receiptPdfService = ReceiptPdfService(printerService: printerService);
     final syncService = SupabaseSyncService(database: db);
-    unawaited(syncService.hydrateAndStartRealtime());
+    try {
+      await syncService.hydrateFromRemote().timeout(const Duration(seconds: 8));
+    } catch (_) {}
+    syncService.startRealtimeSync();
 
     final appCubit = AppCubit(
       authRepository: authRepository,

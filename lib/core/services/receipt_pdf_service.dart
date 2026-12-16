@@ -133,8 +133,8 @@ class ReceiptPdfService {
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               if (logoImage != null) ...[
-                pw.Center(child: pw.Image(logoImage, height: 40)),
-                pw.SizedBox(height: 4),
+                pw.Center(child: pw.Image(logoImage, height: 110)),
+                pw.SizedBox(height: 6),
               ],
               pw.Center(
                 child: pw.Text(
@@ -341,6 +341,7 @@ class ReceiptPdfService {
       return await EscPosGenerator.rasterizePngForEscPos(
         rawBytes,
         maxWidth: paperDotsWidth,
+        maxHeight: paperDotsWidth >= 480 ? 200 : 160,
       );
     } catch (_) {
       return null;
@@ -370,7 +371,7 @@ class ReceiptPdfService {
     final int width = paperWidth == ReceiptPaperWidth.mm80 ? 48 : 32;
     final logoBytes = await _loadLogoEscPosBytes(
       logoPath,
-      paperWidth == ReceiptPaperWidth.mm80 ? 400 : 288,
+      paperWidth == ReceiptPaperWidth.mm80 ? 512 : 368,
     );
     final Uint8List receiptBytes = EscPosGenerator.buildDarviReceipt(
       sale: sale,
@@ -517,7 +518,7 @@ class ReceiptPdfService {
                           borderRadius: pw.BorderRadius.circular(8),
                           border: pw.Border.all(color: borderGreen),
                         ),
-                        child: pw.Image(logoImage, height: 54, width: 54, fit: pw.BoxFit.contain),
+                        child: pw.Image(logoImage, height: 120, width: 120, fit: pw.BoxFit.contain),
                       ),
                       pw.SizedBox(width: 14),
                     ],

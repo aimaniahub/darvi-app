@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../local/db/app_database.dart';
 import '../../domain/entities/app_entities.dart';
 import '../../domain/repositories/repositories.dart';
@@ -12,25 +13,30 @@ class LocalProductRepository implements ProductRepository {
   final AppDatabase _db;
 
   @override
-  Future<int> addCategory(String name) {
-    return _db.into(_db.categories).insert(
+  Future<int> addCategory(String name) async {
+    final id = await _db.into(_db.categories).insert(
           CategoriesCompanion.insert(name: name.trim()),
           mode: InsertMode.insertOrIgnore,
         );
+    await SupabaseSyncService().pushCategory(name.trim());
+    return id;
   }
 
   @override
-  Future<void> addStockMovement(StockMovementInput input) {
-    return _db.transaction(() async {
-      final product = await (_db.select(_db.products)..where((tbl) => tbl.id.equals(input.productId)))
+  Future<void> addStockMovement(StockMovementInput input) async {
+    late Product product;
+    late int newQty;
+    await _db.transaction(() async {
+      final found = await (_db.select(_db.products)..where((tbl) => tbl.id.equals(input.productId)))
           .getSingleOrNull();
-      if (product == null) {
+      if (found == null) {
         throw AppException('Product not found');
       }
+      product = found;
 
       final now = DateTime.now();
       final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
-      final newQty = product.stockQty + input.qtyChange;
+      newQty = product.stockQty + input.qtyChange;
 
       // Atomic stock quantity update
       await _db.customStatement('''
@@ -60,6 +66,17 @@ class LocalProductRepository implements ProductRepository {
         nowSeconds,
       ]);
     });
+
+    await SupabaseSyncService().syncProductStocksByLocalIds(_db, [input.productId]);
+    await SupabaseSyncService().pushStockMovement(
+      productSku: product.sku,
+      type: input.type.value,
+      qtyChange: input.qtyChange,
+      reason: input.reason,
+      unitCost: input.unitCost,
+      balanceAfter: newQty,
+      supplierId: input.supplierId,
+    );
   }
 
   @override
@@ -68,7 +85,11 @@ class LocalProductRepository implements ProductRepository {
     if (count.isNotEmpty) {
       throw AppException('Cannot delete category with assigned products');
     }
+    final existing = await (_db.select(_db.categories)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
     await (_db.delete(_db.categories)..where((tbl) => tbl.id.equals(id))).go();
+    if (existing != null) {
+      await SupabaseSyncService().deleteCategoryRemote(existing.name);
+    }
   }
 
   @override
@@ -100,7 +121,15 @@ class LocalProductRepository implements ProductRepository {
         'Product has historical sales or purchase records and cannot be deleted. Deactivate or archive it instead to preserve audit logs.',
       );
     }
-    await (_db.delete(_db.products)..where((tbl) => tbl.id.equals(id))).go();
+    final existing = await (_db.select(_db.products)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
+    await _db.transaction(() async {
+      await _db.customStatement('DELETE FROM stock_movements WHERE product_id = ?', [id]);
+      await _db.customStatement('DELETE FROM product_batches WHERE product_id = ?', [id]);
+      await (_db.delete(_db.products)..where((tbl) => tbl.id.equals(id))).go();
+    });
+    if (existing != null) {
+      await SupabaseSyncService().deleteProductRemote(existing.sku);
+    }
   }
 
   @override
@@ -108,10 +137,14 @@ class LocalProductRepository implements ProductRepository {
     if (callerRole != null && callerRole != UserRole.admin && callerRole != UserRole.manager) {
       throw AppException('Access denied: Archiving products requires admin or manager permission');
     }
+    final existing = await (_db.select(_db.products)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
     await _db.customStatement(
       'UPDATE products SET is_active = ? WHERE id = ?;',
       [isActive ? 1 : 0, id],
     );
+    if (existing != null) {
+      await SupabaseSyncService().archiveProductRemote(sku: existing.sku, isActive: isActive);
+    }
   }
 
   @override
@@ -253,17 +286,22 @@ class LocalProductRepository implements ProductRepository {
   }
 
   @override
-  Future<int> upsertProduct(ProductUpsertInput input, {int workspaceId = 1, UserRole? callerRole}) {
+  Future<int> upsertProduct(ProductUpsertInput input, {int workspaceId = 1, UserRole? callerRole}) async {
     if (callerRole != null && callerRole != UserRole.admin && callerRole != UserRole.manager) {
       throw AppException('Access denied: Modifying products requires admin or manager permission');
     }
     final now = DateTime.now();
     final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
+    String? oldSku;
+    if (input.id != null) {
+      final existing = await (_db.select(_db.products)..where((t) => t.id.equals(input.id!))).getSingleOrNull();
+      oldSku = existing?.sku;
+    }
 
-    return _db.transaction(() async {
-      int prodId;
+    final prodId = await _db.transaction(() async {
+      int id;
       if (input.id == null) {
-        prodId = await _db.into(_db.products).insert(
+        id = await _db.into(_db.products).insert(
               ProductsCompanion.insert(
                 name: input.name.trim(),
                 sku: input.sku.trim(),
@@ -289,11 +327,11 @@ class LocalProductRepository implements ProductRepository {
             INSERT INTO stock_movements (
               product_id, type, qty_change, reason, balance_after, workspace_id, created_at
             ) VALUES (?, 'adjust', ?, 'Opening Stock Entry', ?, ?, ?);
-          ''', [prodId, input.stockQty, input.stockQty, workspaceId, nowSeconds]);
+          ''', [id, input.stockQty, input.stockQty, workspaceId, nowSeconds]);
         }
       } else {
-        prodId = input.id!;
-        await (_db.update(_db.products)..where((tbl) => tbl.id.equals(prodId))).write(
+        id = input.id!;
+        await (_db.update(_db.products)..where((tbl) => tbl.id.equals(id))).write(
           ProductsCompanion(
             name: Value(input.name.trim()),
             sku: Value(input.sku.trim()),
@@ -324,19 +362,53 @@ class LocalProductRepository implements ProductRepository {
           input.isActive ? 1 : 0,
           input.mrp ?? input.price,
           input.brand,
-          prodId,
+          id,
         ]);
       } catch (_) {}
 
-      return prodId;
+      return id;
     });
+
+    String? catName;
+    if (input.categoryId != null) {
+      final cat = await (_db.select(_db.categories)..where((c) => c.id.equals(input.categoryId!))).getSingleOrNull();
+      catName = cat?.name;
+    }
+    await SupabaseSyncService().pushProduct(
+      sku: input.sku.trim(),
+      oldSku: oldSku,
+      name: input.name.trim(),
+      barcode: input.barcode?.trim(),
+      categoryName: catName,
+      cost: input.cost,
+      price: input.price,
+      mrp: input.mrp,
+      brand: input.brand,
+      notes: input.notes,
+      isActive: input.isActive,
+      stockQty: input.stockQty,
+      lowStockThreshold: input.lowStockThreshold,
+      unit: input.unit,
+      hsnCode: input.hsnCode?.trim(),
+      gstRate: input.gstRate,
+      imagePath: input.imagePath,
+    );
+
+    return prodId;
   }
 
   @override
-  Future<void> updateCategory(CategoryModel category) {
-    return (_db.update(_db.categories)..where((tbl) => tbl.id.equals(category.id))).write(
+  Future<void> updateCategory(CategoryModel category) async {
+    final existing = await (_db.select(_db.categories)..where((tbl) => tbl.id.equals(category.id))).getSingleOrNull();
+    await (_db.update(_db.categories)..where((tbl) => tbl.id.equals(category.id))).write(
       CategoriesCompanion(name: Value(category.name.trim())),
     );
+    if (existing != null) {
+      await SupabaseSyncService().updateCategoryRemote(
+        oldName: existing.name,
+        newName: category.name.trim(),
+      );
+    }
   }
 
   @override
@@ -457,6 +529,22 @@ class LocalProductRepository implements ProductRepository {
     ]);
 
     final lastId = await _db.customSelect('SELECT last_insert_rowid() as id;').getSingle();
+    final product = await (_db.select(_db.products)..where((t) => t.id.equals(batch.productId))).getSingleOrNull();
+    if (product != null) {
+      await SupabaseSyncService().pushProductBatch(
+        productSku: product.sku,
+        batchNumber: batch.batchNumber,
+        mfgDate: batch.mfgDate,
+        expiryDate: batch.expiryDate,
+        costPrice: batch.costPrice,
+        sellingPrice: batch.sellingPrice,
+        quantity: batch.quantity,
+        initialQuantity: batch.initialQuantity,
+        status: batch.status,
+        supplierId: batch.supplierId,
+        notes: batch.notes,
+      );
+    }
     return lastId.data['id'] as int;
   }
 
@@ -471,11 +559,14 @@ class LocalProductRepository implements ProductRepository {
     if (callerRole != null && callerRole != UserRole.admin && callerRole != UserRole.manager) {
       throw AppException('Access denied: Adjusting stock requires admin or manager permission');
     }
-    return _db.transaction(() async {
-      final product = await (_db.select(_db.products)..where((t) => t.id.equals(productId))).getSingleOrNull();
-      if (product == null) throw AppException('Product not found');
+    late Product product;
+    late int diff;
+    await _db.transaction(() async {
+      final found = await (_db.select(_db.products)..where((t) => t.id.equals(productId))).getSingleOrNull();
+      if (found == null) throw AppException('Product not found');
+      product = found;
 
-      final diff = newQuantity - product.stockQty;
+      diff = newQuantity - product.stockQty;
       final now = DateTime.now();
       final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
 
@@ -497,6 +588,15 @@ class LocalProductRepository implements ProductRepository {
         ''', [diff, nowSeconds, batchId]);
       }
     });
+
+    await SupabaseSyncService().syncProductStocksByLocalIds(_db, [productId]);
+    await SupabaseSyncService().pushStockMovement(
+      productSku: product.sku,
+      type: 'adjust',
+      qtyChange: diff,
+      reason: reason,
+      balanceAfter: newQuantity,
+    );
   }
 
   @override
@@ -510,14 +610,17 @@ class LocalProductRepository implements ProductRepository {
     if (callerRole != null && callerRole != UserRole.admin && callerRole != UserRole.manager) {
       throw AppException('Access denied: Writing off stock requires admin or manager permission');
     }
-    return _db.transaction(() async {
-      final product = await (_db.select(_db.products)..where((t) => t.id.equals(productId))).getSingleOrNull();
-      if (product == null) throw AppException('Product not found');
-      if (product.stockQty < quantity) {
-        throw AppException('Cannot write off $quantity units. Available stock is only ${product.stockQty}.');
+    late Product product;
+    late int newQty;
+    await _db.transaction(() async {
+      final found = await (_db.select(_db.products)..where((t) => t.id.equals(productId))).getSingleOrNull();
+      if (found == null) throw AppException('Product not found');
+      if (found.stockQty < quantity) {
+        throw AppException('Cannot write off $quantity units. Available stock is only ${found.stockQty}.');
       }
+      product = found;
 
-      final newQty = product.stockQty - quantity;
+      newQty = product.stockQty - quantity;
       final now = DateTime.now();
       final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
 
@@ -539,6 +642,15 @@ class LocalProductRepository implements ProductRepository {
         ''', [quantity, quantity, nowSeconds, batchId]);
       }
     });
+
+    await SupabaseSyncService().syncProductStocksByLocalIds(_db, [productId]);
+    await SupabaseSyncService().pushStockMovement(
+      productSku: product.sku,
+      type: 'damage',
+      qtyChange: -quantity,
+      reason: reason,
+      balanceAfter: newQty,
+    );
   }
 
   @override
@@ -551,11 +663,14 @@ class LocalProductRepository implements ProductRepository {
     int? supplierId,
     String? notes,
   }) async {
-    return _db.transaction(() async {
-      final product = await (_db.select(_db.products)..where((t) => t.id.equals(productId))).getSingleOrNull();
-      if (product == null) throw AppException('Product not found');
+    late Product product;
+    late int newQty;
+    await _db.transaction(() async {
+      final found = await (_db.select(_db.products)..where((t) => t.id.equals(productId))).getSingleOrNull();
+      if (found == null) throw AppException('Product not found');
+      product = found;
 
-      final newQty = product.stockQty + quantity;
+      newQty = product.stockQty + quantity;
       final now = DateTime.now();
       final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
 
@@ -605,6 +720,32 @@ class LocalProductRepository implements ProductRepository {
         ]);
       }
     });
+
+    await SupabaseSyncService().syncProductStocksByLocalIds(_db, [productId]);
+    await SupabaseSyncService().pushStockMovement(
+      productSku: product.sku,
+      type: 'inward',
+      qtyChange: quantity,
+      reason: notes ?? 'Manual Stock Inward',
+      unitCost: costPrice,
+      batchNumber: batchNumber,
+      balanceAfter: newQty,
+      supplierId: supplierId,
+    );
+    if (batchNumber != null && batchNumber.trim().isNotEmpty) {
+      await SupabaseSyncService().pushProductBatch(
+        productSku: product.sku,
+        batchNumber: batchNumber.trim(),
+        mfgDate: DateTime.now(),
+        expiryDate: expiryDate,
+        costPrice: costPrice,
+        sellingPrice: product.price,
+        quantity: quantity,
+        initialQuantity: quantity,
+        supplierId: supplierId,
+        notes: notes,
+      );
+    }
   }
 
   Future<Map<String, dynamic>> _getProductExtras(int id) async {

@@ -192,6 +192,8 @@ abstract class SalesRepository {
   Future<List<HeldBillModel>> getHeldBills({int workspaceId = 1});
   Future<int> saveHeldBill(HeldBillModel bill);
   Future<void> deleteHeldBill(int id);
+
+  Future<void> deleteInvoiceCompletely(int saleId, {UserRole? callerRole});
 }
 
 abstract class ReportsRepository {
@@ -545,6 +547,8 @@ abstract class EmployeeRepository {
   Future<EmployeeModel?> getEmployeeByPin(String pin);
 
   Future<int> upsertEmployee(EmployeeModel employee, {UserRole? callerRole});
+
+  Future<void> updateEmployeePin(int employeeId, String newPin);
 
   Future<void> setEmployeeStatus(int id, bool isActive, {UserRole? callerRole});
 

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../local/db/app_database.dart';
 import '../../domain/repositories/repositories.dart';
 
@@ -63,7 +66,7 @@ class LocalPurchaseRepository implements PurchaseRepository {
     final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
     final invDateSeconds = (input.supplierInvoiceDate ?? now).millisecondsSinceEpoch ~/ 1000;
 
-    return _db.transaction(() async {
+    final purchaseId = await _db.transaction(() async {
       // 1. Insert Purchase Invoice record
       final internalRef = input.internalReference ??
           'PUR-${now.year}-${(now.millisecondsSinceEpoch % 100000).toString().padLeft(5, '0')}';
@@ -292,6 +295,23 @@ class LocalPurchaseRepository implements PurchaseRepository {
 
       return purchaseId;
     });
+    unawaited(
+      SupabaseSyncService().syncProductStocksByLocalIds(
+        _db,
+        input.items.map((e) => e.productId),
+      ),
+    );
+    unawaited(SupabaseSyncService().pushPurchaseInvoice(
+      invoiceNo: input.supplierInvoiceNo.trim().isNotEmpty ? input.supplierInvoiceNo.trim() : 'PINV-$purchaseId',
+      subtotal: input.subtotal,
+      taxTotal: input.taxTotal,
+      discountTotal: 0.0,
+      total: input.total,
+      paid: input.paid,
+      status: input.paid >= input.total ? 'paid' : (input.paid > 0 ? 'partial' : 'pending'),
+      notes: input.notes,
+    ));
+    return purchaseId;
   }
 
   @override
@@ -662,6 +682,11 @@ class LocalPurchaseRepository implements PurchaseRepository {
         ],
       );
     });
+    final affectedIds = <int>{
+      ...oldItems.map((e) => e['product_id'] as int),
+      ...input.items.map((e) => e.productId),
+    };
+    unawaited(SupabaseSyncService().syncProductStocksByLocalIds(_db, affectedIds));
   }
 
   @override
@@ -757,6 +782,12 @@ class LocalPurchaseRepository implements PurchaseRepository {
         WHERE id = ?
       ''', [reason ?? 'Cancelled by user', id]);
     });
+    unawaited(
+      SupabaseSyncService().syncProductStocksByLocalIds(
+        _db,
+        items.map((e) => e['product_id'] as int),
+      ),
+    );
   }
 
   @override
@@ -904,7 +935,7 @@ class LocalPurchaseRepository implements PurchaseRepository {
       }
     }
 
-    return _db.transaction(() async {
+    final returnId = await _db.transaction(() async {
       // 1. Insert into purchase_returns
       await _db.customStatement('''
         INSERT INTO purchase_returns (
@@ -1067,6 +1098,18 @@ class LocalPurchaseRepository implements PurchaseRepository {
 
       return returnId;
     });
+    unawaited(
+      SupabaseSyncService().syncProductStocksByLocalIds(
+        _db,
+        input.items.map((e) => e.productId),
+      ),
+    );
+    unawaited(SupabaseSyncService().pushPurchaseReturn(
+      returnNo: input.debitNoteNumber,
+      totalAmount: input.totalAmount,
+      reason: input.reason,
+    ));
+    return returnId;
   }
 
   @override

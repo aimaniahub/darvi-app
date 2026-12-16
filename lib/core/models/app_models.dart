@@ -477,6 +477,7 @@ class SaleSummary extends Equatable {
     required this.total,
     required this.paymentMethod,
     required this.status,
+    this.employeeId,
   });
 
   final int id;
@@ -485,9 +486,10 @@ class SaleSummary extends Equatable {
   final double total;
   final PaymentMethod paymentMethod;
   final SaleStatus status;
+  final int? employeeId;
 
   @override
-  List<Object?> get props => [id, invoiceNo, createdAt, total, paymentMethod, status];
+  List<Object?> get props => [id, invoiceNo, createdAt, total, paymentMethod, status, employeeId];
 }
 
 class ReturnItemInput extends Equatable {
@@ -2496,6 +2498,9 @@ class PermissionMatrix {
       case PermissionModule.parties:
       case PermissionModule.attendance:
         return action == PermissionAction.view || action == PermissionAction.create;
+      case PermissionModule.settings:
+        // Nursery Employees (cashier) can view Settings to reset their own PIN/password
+        return role == UserRole.cashier && action == PermissionAction.view;
       default:
         return false;
     }

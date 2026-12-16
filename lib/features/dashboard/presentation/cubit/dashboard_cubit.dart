@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../data/local/db/app_database.dart';
 import '../../../../domain/repositories/repositories.dart';
@@ -18,7 +21,25 @@ class DashboardCubit extends Cubit<DashboardState> {
     required this.plotRepository,
     required this.crmRepository,
     required this.bookingRepository,
-  }) : super(const DashboardState());
+  }) : super(const DashboardState()) {
+    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'all', 'sales', 'products', 'expenses', 'incentive_claims'}.contains(table)) {
+        load(period: _lastPeriod, isAdmin: _lastIsAdmin, employeeId: _lastEmployeeId);
+      }
+    });
+  }
+
+  StreamSubscription<String>? _syncSub;
+  String _lastPeriod = '7D';
+  bool _lastIsAdmin = true;
+  int? _lastEmployeeId;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   final AppDatabase db;
   final SalesRepository salesRepository;
@@ -30,13 +51,25 @@ class DashboardCubit extends Cubit<DashboardState> {
   final CrmRepository crmRepository;
   final BookingRepository bookingRepository;
 
-  Future<void> load({String period = '7D'}) async {
+  Future<void> load({
+    String period = '7D',
+    bool isAdmin = true,
+    int? employeeId,
+  }) async {
+    _lastPeriod = period;
+    _lastIsAdmin = isAdmin;
+    _lastEmployeeId = employeeId;
     emit(state.copyWith(loading: true, error: () => null, selectedPeriod: period));
     try {
       final now = DateTime.now();
 
-      // 1. Fetch sales and invoices
-      final sales = await salesRepository.getInvoices();
+      // 1. Fetch sales and invoices (isolated per employee for non-admin sessions)
+      final allSales = await salesRepository.getInvoices();
+      final sales = isAdmin
+          ? allSales
+          : (employeeId != null
+              ? allSales.where((s) => s.employeeId == employeeId).toList()
+              : <SaleSummary>[]);
       final todaySalesRows = sales.where((s) => _isSameDay(s.createdAt, now)).toList();
       final monthSalesRows = sales.where((s) => s.createdAt.year == now.year && s.createdAt.month == now.month).toList();
 

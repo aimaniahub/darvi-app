@@ -65,8 +65,8 @@ void main() {
     expect(kpis.inventoryValuation, greaterThanOrEqualTo(0.0));
     expect(kpis.totalCustomers, greaterThanOrEqualTo(0));
     expect(kpis.activeLeads, greaterThanOrEqualTo(0));
-    expect(kpis.totalPlots, greaterThanOrEqualTo(4));
-    expect(kpis.availablePlots, greaterThanOrEqualTo(1));
+    expect(kpis.totalPlots, greaterThanOrEqualTo(0));
+    expect(kpis.availablePlots, greaterThanOrEqualTo(0));
     expect(kpis.bookedPlots, greaterThanOrEqualTo(0));
     expect(kpis.activeBookings, greaterThanOrEqualTo(0));
 

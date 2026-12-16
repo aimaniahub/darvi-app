@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
+import '../../core/services/supabase_sync_service.dart';
 import '../../domain/repositories/repositories.dart';
 import '../local/db/app_database.dart';
 
@@ -68,7 +71,7 @@ class LocalDeliveryRepository implements DeliveryRepository {
     String? notes,
     required List<Map<String, dynamic>> items,
   }) async {
-    return db.transaction(() async {
+    final dId = await db.transaction(() async {
       final now = DateTime.now();
       final dId = await db.into(db.deliveryOrders).insert(
             DeliveryOrdersCompanion.insert(
@@ -102,6 +105,16 @@ class LocalDeliveryRepository implements DeliveryRepository {
 
       return dId;
     });
+    unawaited(SupabaseSyncService().pushDeliveryOrder(
+      deliveryNo: deliveryNumber,
+      deliveryAddress: deliveryAddress,
+      driverName: transporterName,
+      vehicleNo: vehicleNumber,
+      status: status,
+      scheduledDate: expectedDeliveryDate,
+      notes: notes,
+    ));
+    return dId;
   }
 
   @override
@@ -120,6 +133,19 @@ class LocalDeliveryRepository implements DeliveryRepository {
         notes: notes != null ? Value(notes) : const Value.absent(),
       ),
     );
+    final d = await getDeliveryById(deliveryId);
+    if (d != null) {
+      unawaited(SupabaseSyncService().pushDeliveryOrder(
+        deliveryNo: d.deliveryNumber,
+        deliveryAddress: d.deliveryAddress,
+        driverName: d.transporterName,
+        vehicleNo: d.vehicleNumber,
+        status: status,
+        scheduledDate: d.expectedDeliveryDate,
+        deliveredAt: deliveredDate ?? d.deliveredDate,
+        notes: notes ?? d.notes,
+      ));
+    }
   }
 }
 

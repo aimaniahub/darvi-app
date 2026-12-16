@@ -7,6 +7,7 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/live_notification_service.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../cubit/dashboard_cubit.dart';
@@ -22,6 +23,13 @@ class HomeDashboardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
+    bool isAdmin = true;
+    int? empId;
+    try {
+      final appCubit = context.read<AppCubit>();
+      isAdmin = appCubit.currentRole == UserRole.admin || appCubit.currentRole == UserRole.manager;
+      empId = appCubit.state.session?.userId;
+    } catch (_) {}
     return BlocProvider(
       create: (_) => DashboardCubit(
         db: deps.database,
@@ -33,7 +41,7 @@ class HomeDashboardPage extends StatelessWidget {
         plotRepository: deps.plotRepository,
         crmRepository: deps.crmRepository,
         bookingRepository: deps.bookingRepository,
-      )..load(),
+      )..load(isAdmin: isAdmin, employeeId: empId),
       child: const _HomeDashboardView(),
     );
   }
@@ -42,8 +50,23 @@ class HomeDashboardPage extends StatelessWidget {
 class _HomeDashboardView extends StatelessWidget {
   const _HomeDashboardView();
 
-  void _showNotificationsSheet(BuildContext context, DashboardState state) {
-    final totalAlerts = state.lowStockProducts.length + state.pendingFollowUps.length;
+  Future<LiveNotificationSummary> _loadNotifications(BuildContext context) async {
+    try {
+      final deps = AppScope.of(context);
+      final appCubit = context.read<AppCubit>();
+      final session = appCubit.state.session;
+      return await LiveNotificationService(deps.database).load(
+        role: appCubit.currentRole,
+        employeeId: session?.userId,
+        employeeName: session?.displayName,
+      );
+    } catch (_) {
+      return const LiveNotificationSummary();
+    }
+  }
+
+  void _showNotificationsSheet(BuildContext context, LiveNotificationSummary summary) {
+    final totalAlerts = summary.totalCount;
 
     showModalBottomSheet<void>(
       context: context,
@@ -87,77 +110,34 @@ class _HomeDashboardView extends StatelessWidget {
               Expanded(
                 child: totalAlerts == 0
                     ? const Center(
-                        child: Text('No unread notifications or urgent alerts', style: TextStyle(color: Colors.grey)),
+                        child: Text('No live notifications or pending actions', style: TextStyle(color: Colors.grey)),
                       )
-                    : ListView(
-                        children: [
-                          if (state.lowStockProducts.isNotEmpty) ...[
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                children: [
-                                  const Icon(TablerIcons.alertTriangle, color: AppColors.error, size: 16),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'LOW INVENTORY ALERTS (${state.lowStockProducts.length})',
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.error),
-                                  ),
-                                ],
-                              ),
+                    : ListView.separated(
+                        itemCount: summary.items.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, index) {
+                          final item = summary.items[index];
+                          final (icon, color) = switch (item.category) {
+                            'stock' => (TablerIcons.packages, AppColors.error),
+                            'request' => (TablerIcons.fileCheck, AppColors.primary),
+                            'leave' => (TablerIcons.calendarEvent, AppColors.warning),
+                            'payout' => (TablerIcons.wallet, AppColors.success),
+                            _ => (TablerIcons.phoneCall, AppColors.leafAccent),
+                          };
+                          return ListTile(
+                            dense: true,
+                            leading: Icon(icon, color: color),
+                            title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text(item.subtitle),
+                            trailing: TextButton(
+                              onPressed: () {
+                                Navigator.of(ctx).pop();
+                                context.go(item.route);
+                              },
+                              child: const Text('Open'),
                             ),
-                            ...state.lowStockProducts.map((p) {
-                                  final canProducts = context.read<AppCubit>().can(PermissionModule.products, PermissionAction.view);
-                                  return ListTile(
-                                    dense: true,
-                                    leading: const Icon(TablerIcons.packages, color: AppColors.error),
-                                    title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                                    subtitle: Text('Current Stock: ${p.stockQty} ${p.unit} (Threshold: ${p.lowStockThreshold})'),
-                                    trailing: canProducts
-                                        ? TextButton(
-                                            onPressed: () {
-                                              Navigator.of(ctx).pop();
-                                              context.go('/products');
-                                            },
-                                            child: const Text('Restock'),
-                                          )
-                                        : null,
-                                  );
-                                }),
-                          ],
-                          if (state.pendingFollowUps.isNotEmpty) ...[
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                children: [
-                                  const Icon(TablerIcons.phoneCall, color: AppColors.leafAccent, size: 16),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'INVESTOR FOLLOW-UPS DUE (${state.pendingFollowUps.length})',
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.leafAccent),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            ...state.pendingFollowUps.map((l) {
-                                  final canCrm = context.read<AppCubit>().can(PermissionModule.crm, PermissionAction.view);
-                                  return ListTile(
-                                    dense: true,
-                                    leading: const Icon(TablerIcons.user, color: AppColors.leafAccent),
-                                    title: Text(l.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                                    subtitle: Text('${l.phone} • ${l.requirements ?? "General inquiry"}'),
-                                    trailing: canCrm
-                                        ? TextButton(
-                                            onPressed: () {
-                                              Navigator.of(ctx).pop();
-                                              context.go('/crm');
-                                            },
-                                            child: const Text('View Lead'),
-                                          )
-                                        : null,
-                                  );
-                                }),
-                          ],
-                        ],
+                          );
+                        },
                       ),
               ),
             ],
@@ -171,7 +151,6 @@ class _HomeDashboardView extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<DashboardCubit, DashboardState>(
       builder: (context, state) {
-        final alertCount = state.lowStockProducts.length + state.pendingFollowUps.length;
         final nowFormatted = DateFormat('EEEE, dd MMMM yyyy').format(DateTime.now());
 
         if (state.loading && state.salesTrend.isEmpty) {
@@ -228,43 +207,66 @@ class _HomeDashboardView extends StatelessWidget {
             title: 'Dashboard',
             subtitle: nowFormatted,
             actions: [
-              IconButton(
-                icon: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    const Icon(TablerIcons.bell, size: 20, color: AppColors.textPrimary),
-                    if (alertCount > 0)
-                      Positioned(
-                        right: -3,
-                        top: -3,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: const BoxDecoration(
-                            color: AppColors.error,
-                            shape: BoxShape.circle,
+              FutureBuilder<LiveNotificationSummary>(
+                future: _loadNotifications(context),
+                builder: (context, snap) {
+                  final summary = snap.data ?? const LiveNotificationSummary();
+                  final count = summary.totalCount;
+                  return IconButton(
+                    icon: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Icon(TablerIcons.bell, size: 20, color: AppColors.textPrimary),
+                        if (count > 0)
+                          Positioned(
+                            right: -3,
+                            top: -3,
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: const BoxDecoration(
+                                color: AppColors.error,
+                                shape: BoxShape.circle,
+                              ),
+                              constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
+                              child: Text(
+                                count > 99 ? '99+' : count.toString(),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                              ),
+                            ),
                           ),
-                          constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
-                          child: Text(
-                            alertCount > 99 ? '99+' : alertCount.toString(),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                tooltip: 'Notification Centre ($alertCount)',
-                onPressed: () => _showNotificationsSheet(context, state),
+                      ],
+                    ),
+                    tooltip: 'Notification Centre ($count)',
+                    onPressed: () => _showNotificationsSheet(context, summary),
+                  );
+                },
               ),
               IconButton(
                 icon: const Icon(TablerIcons.refresh, size: 20, color: AppColors.textPrimary),
                 tooltip: 'Refresh Dashboard',
-                onPressed: () => context.read<DashboardCubit>().load(period: state.selectedPeriod),
+                onPressed: () {
+                  final appCubit = context.read<AppCubit>();
+                  final isAdmin = appCubit.currentRole == UserRole.admin || appCubit.currentRole == UserRole.manager;
+                  context.read<DashboardCubit>().load(
+                        period: state.selectedPeriod,
+                        isAdmin: isAdmin,
+                        employeeId: appCubit.state.session?.userId,
+                      );
+                },
               ),
             ],
           ),
           body: RefreshIndicator(
-            onRefresh: () => context.read<DashboardCubit>().load(period: state.selectedPeriod),
+            onRefresh: () {
+              final appCubit = context.read<AppCubit>();
+              final isAdmin = appCubit.currentRole == UserRole.admin || appCubit.currentRole == UserRole.manager;
+              return context.read<DashboardCubit>().load(
+                    period: state.selectedPeriod,
+                    isAdmin: isAdmin,
+                    employeeId: appCubit.state.session?.userId,
+                  );
+            },
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
               children: () {

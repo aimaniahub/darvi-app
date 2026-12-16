@@ -1,11 +1,14 @@
 import 'dart:io';
 
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/file_export_service.dart';
+import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../domain/entities/app_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
@@ -115,7 +118,22 @@ class ReportsCubit extends Cubit<ReportsState> {
   })  : _reportsRepository = reportsRepository,
         _salesRepository = salesRepository,
         _exportService = exportService,
-        super(const ReportsState());
+        super(const ReportsState()) {
+    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'all', 'sales', 'products', 'purchases', 'purchase_invoices'}.contains(table)) {
+        load();
+      }
+    });
+  }
+
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   final ReportsRepository _reportsRepository;
   final SalesRepository _salesRepository;
