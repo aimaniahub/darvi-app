@@ -182,6 +182,7 @@ class SaleItemView extends Equatable {
     required this.qty,
     required this.discount,
     required this.lineTotal,
+    this.returnedQty = 0,
     this.batchNumber,
     this.unit = 'Unit',
   });
@@ -195,6 +196,7 @@ class SaleItemView extends Equatable {
   final int qty;
   final double discount;
   final double lineTotal;
+  final int returnedQty;
   final String? batchNumber;
   final String unit;
 
@@ -213,6 +215,7 @@ class SaleItemView extends Equatable {
         qty,
         discount,
         lineTotal,
+        returnedQty,
         batchNumber,
         unit,
       ];
@@ -293,6 +296,7 @@ class AuthSession extends Equatable {
     required this.role,
     required this.loginTime,
     this.userId,
+    this.workspaceId = 1,
     this.username,
     this.displayName,
   });
@@ -300,9 +304,10 @@ class AuthSession extends Equatable {
   final UserRole role;
   final DateTime loginTime;
   final int? userId;
+  final int workspaceId;
   final String? username;
   final String? displayName;
 
   @override
-  List<Object?> get props => [role, loginTime, userId, username, displayName];
+  List<Object?> get props => [role, loginTime, userId, workspaceId, username, displayName];
 }

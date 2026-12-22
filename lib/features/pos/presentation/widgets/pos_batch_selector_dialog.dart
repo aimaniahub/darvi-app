@@ -19,10 +19,10 @@ class PosBatchSelectorDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: AppRadii.lg),
       child: Container(
-        width: 480,
-        constraints: const BoxConstraints(maxHeight: 500),
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 500),
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,

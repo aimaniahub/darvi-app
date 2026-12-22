@@ -20,7 +20,10 @@ class EmployeesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
     return BlocProvider(
-      create: (_) => EmployeesCubit(employeeRepository: deps.employeeRepository)
+      create: (_) => EmployeesCubit(
+        employeeRepository: deps.employeeRepository,
+        syncService: deps.syncService,
+      )
         ..setTab(initialTab)
         ..load(),
       child: const _EmployeesView(),
@@ -1753,17 +1756,48 @@ class _EmployeesViewState extends State<_EmployeesView> {
                         borderRadius: AppRadii.sm,
                         border: Border.all(color: Colors.grey.shade300),
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      child: Wrap(
+                        spacing: AppSpacing.lg,
+                        runSpacing: AppSpacing.sm,
+                        alignment: WrapAlignment.spaceAround,
                         children: [
                           _buildStatPill('Completed Invoices', '${state.attributedSales!['completedInvoices']}', AppColors.textPrimary),
+                          _buildStatPill('Units Sold', '${state.attributedSales!['unitsSold'] ?? 0}', AppColors.primaryDark),
                           _buildStatPill('Gross Revenue', '₹${(state.attributedSales!['grossRevenue'] as num).toStringAsFixed(2)}', AppColors.primary),
                           _buildStatPill('Returned Invoices', '${state.attributedSales!['returnedInvoices']}', AppColors.error),
                           _buildStatPill('Reversed Amount', '₹${(state.attributedSales!['returnedAmount'] as num).toStringAsFixed(2)}', AppColors.error),
                           _buildStatPill('Net Qualifying Revenue', '₹${(state.attributedSales!['netRevenue'] as num).toStringAsFixed(2)}', AppColors.leafAccent),
+                          _buildStatPill('Incentive Earned', '₹${((state.attributedSales!['incentiveEarned'] as num?) ?? 0).toStringAsFixed(2)}', AppColors.success),
                         ],
                       ),
                     ),
+                    if (((state.attributedSales!['productBreakdown'] as List?) ?? const []).isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      const Text(
+                        'Product-wise Units Sold & Incentive Breakdown',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      ...((state.attributedSales!['productBreakdown'] as List).cast<Map<String, dynamic>>()).map((item) {
+                        final name = item['productName']?.toString() ?? 'Product';
+                        final units = (item['unitsSold'] as num?)?.toInt() ?? 0;
+                        final rev = (item['revenue'] as num?)?.toDouble() ?? 0.0;
+                        final inc = (item['incentiveEarned'] as num?)?.toDouble() ?? 0.0;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(name, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500))),
+                              Text('$units units', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+                              const SizedBox(width: 12),
+                              Text('₹${rev.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                              const SizedBox(width: 12),
+                              Text('+₹${inc.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.success)),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
                   ],
                 ],
               ),
@@ -2979,8 +3013,8 @@ class _EmployeesViewState extends State<_EmployeesView> {
               ),
             ],
           ),
-          content: SizedBox(
-            width: 450,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 450),
             child: state.shifts.isEmpty
                 ? const Text('No custom shifts created. Default is 09:00 - 18:00.')
                 : ListView.separated(
@@ -3083,8 +3117,8 @@ class _EmployeesViewState extends State<_EmployeesView> {
               ),
             ],
           ),
-          content: SizedBox(
-            width: 450,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 450),
             child: state.holidays.isEmpty
                 ? const Text('No holidays logged for this workspace.')
                 : ListView.separated(
@@ -3169,6 +3203,7 @@ class _EmployeesViewState extends State<_EmployeesView> {
 
   void _openRunPayrollDialog(BuildContext context, EmployeesState state) {
     final cubit = context.read<EmployeesCubit>();
+    final empRepo = AppScope.of(context).employeeRepository;
     int? selectedEmpId = state.employees.firstOrNull?.id;
     final selectedEmp = state.employees.where((e) => e.id == selectedEmpId).firstOrNull;
 
@@ -3177,12 +3212,36 @@ class _EmployeesViewState extends State<_EmployeesView> {
     final incCtrl = TextEditingController(text: '0.0');
     final dedCtrl = TextEditingController(text: (selectedEmp?.fixedDeductions ?? 500.0).toStringAsFixed(0));
     final notesCtrl = TextEditingController();
+    int unitsSoldPreview = 0;
+    double earnedIncPreview = 0.0;
+    bool initializedInc = false;
+
+    Future<void> loadEmployeeIncentive(int empId, StateSetter setDlgState) async {
+      try {
+        final summary = await empRepo.getEmployeeIncentiveSummary(
+          employeeId: empId,
+          month: state.selectedMonth,
+          year: state.selectedYear,
+        );
+        final units = (summary['unitsSoldMonth'] as num?)?.toInt() ?? 0;
+        final earned = (summary['incentiveEarnedMonth'] as num?)?.toDouble() ?? 0.0;
+        setDlgState(() {
+          unitsSoldPreview = units;
+          earnedIncPreview = earned;
+          incCtrl.text = earned.toStringAsFixed(2);
+        });
+      } catch (_) {}
+    }
 
     showDialog(
       context: context,
       builder: (dialogCtx) {
         return StatefulBuilder(
           builder: (context, setDlgState) {
+            if (!initializedInc && selectedEmpId != null) {
+              initializedInc = true;
+              loadEmployeeIncentive(selectedEmpId!, setDlgState);
+            }
             final b = double.tryParse(basicCtrl.text) ?? 0.0;
             final a = double.tryParse(allowCtrl.text) ?? 0.0;
             final i = double.tryParse(incCtrl.text) ?? 0.0;
@@ -3213,7 +3272,15 @@ class _EmployeesViewState extends State<_EmployeesView> {
                             dedCtrl.text = emp.fixedDeductions.toStringAsFixed(0);
                           }
                         });
+                        if (id != null) {
+                          loadEmployeeIncentive(id, setDlgState);
+                        }
                       },
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Month performance: $unitsSoldPreview units sold • ₹${earnedIncPreview.toStringAsFixed(2)} incentive earned',
+                      style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Row(
@@ -3343,8 +3410,8 @@ class _EmployeesViewState extends State<_EmployeesView> {
               AppBadge.success(label: p.status.toUpperCase()),
             ],
           ),
-          content: SizedBox(
-            width: 480,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -3468,8 +3535,8 @@ class _EmployeesViewState extends State<_EmployeesView> {
           builder: (ctx, setDialogState) {
             return AlertDialog(
               title: Text(existing == null ? 'New Product Incentive Rule' : 'Edit Product Incentive Rule'),
-              content: SizedBox(
-                width: 440,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -3595,8 +3662,8 @@ class _EmployeesViewState extends State<_EmployeesView> {
       builder: (dialogCtx) {
         return AlertDialog(
           title: const Text('Assign Sales Target'),
-          content: SizedBox(
-            width: 420,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

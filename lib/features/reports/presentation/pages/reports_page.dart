@@ -25,6 +25,7 @@ class ReportsPage extends StatelessWidget {
         reportsRepository: deps.reportsRepository,
         salesRepository: deps.salesRepository,
         exportService: deps.fileExportService,
+        syncService: deps.syncService,
       )..load()),
       child: const _ReportsView(),
     );

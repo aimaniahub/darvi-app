@@ -8,7 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/file_export_service.dart';
-import '../../../../core/services/supabase_sync_service.dart';
+import '../../../../core/services/realtime_sync_service.dart';
 import '../../../../domain/entities/app_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
@@ -115,13 +115,14 @@ class ReportsCubit extends Cubit<ReportsState> {
     required ReportsRepository reportsRepository,
     required SalesRepository salesRepository,
     required FileExportService exportService,
+    RealtimeSyncService? syncService,
   })  : _reportsRepository = reportsRepository,
         _salesRepository = salesRepository,
         _exportService = exportService,
         super(const ReportsState()) {
-    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
       if (isClosed) return;
-      if (const {'all', 'sales', 'products', 'purchases', 'purchase_invoices'}.contains(table)) {
+      if (const {'manual_refresh', 'sales', 'products', 'purchases', 'purchase_invoices'}.contains(table)) {
         load();
       }
     });

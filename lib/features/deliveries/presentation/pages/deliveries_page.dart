@@ -5,7 +5,7 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../cubit/delivery_cubit.dart';
 import '../widgets/delivery_detail_sheet.dart';
 import '../widgets/delivery_editor_dialog.dart';
@@ -24,6 +24,7 @@ class DeliveriesPage extends StatelessWidget {
         salesRepository: deps.salesRepository,
         partyRepository: deps.partyRepository,
         productRepository: deps.productRepository,
+        syncService: deps.syncService,
       )..load(),
       child: _DeliveriesView(preselectedSaleId: preselectedSaleId),
     );

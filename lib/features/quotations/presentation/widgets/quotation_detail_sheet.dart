@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/app_scope.dart';
 import '../../../../core/services/quotation_pdf_service.dart';
 import '../../../../core/utils/money_calculator.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 class QuotationDetailSheet extends StatelessWidget {
@@ -218,13 +219,31 @@ class QuotationDetailSheet extends StatelessWidget {
                           FilledButton.icon(
                             icon: const Icon(Icons.share),
                             label: const Text('Share PDF'),
-                            onPressed: items.isEmpty ? null : () => pdfService.shareQuotation(quotation: quotation, items: items),
+                            onPressed: items.isEmpty
+                                ? null
+                                : () async {
+                                    final profile = await AppScope.of(context).settingsRepository.getBusinessProfile();
+                                    await pdfService.shareQuotation(
+                                      quotation: quotation,
+                                      items: items,
+                                      businessProfile: profile,
+                                    );
+                                  },
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton.icon(
                             icon: const Icon(Icons.print),
                             label: const Text('Print'),
-                            onPressed: items.isEmpty ? null : () => pdfService.printQuotation(quotation: quotation, items: items),
+                            onPressed: items.isEmpty
+                                ? null
+                                : () async {
+                                    final profile = await AppScope.of(context).settingsRepository.getBusinessProfile();
+                                    await pdfService.printQuotation(
+                                      quotation: quotation,
+                                      items: items,
+                                      businessProfile: profile,
+                                    );
+                                  },
                           ),
                         ],
                       );

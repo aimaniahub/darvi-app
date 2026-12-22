@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/live_notification_service.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/theme/darvi_icons.dart';
-import '../../../../data/local/seed/seed_data.dart';
+import '../../../../domain/entities/app_entities.dart';
 
 class AppShellPage extends StatelessWidget {
   const AppShellPage({
@@ -93,12 +92,12 @@ class AppShellPage extends StatelessWidget {
 
   Future<LiveNotificationSummary> _loadBadges(BuildContext context, UserRole role) async {
     try {
-      final deps = AppScope.of(context);
       final session = context.read<AppCubit>().state.session;
-      return await LiveNotificationService(deps.database).load(
+      return await const LiveNotificationService().load(
         role: role,
         employeeId: session?.userId,
         employeeName: session?.displayName,
+        workspaceId: session?.workspaceId ?? 1,
       );
     } catch (_) {
       return const LiveNotificationSummary();
@@ -200,7 +199,10 @@ class AppShellPage extends StatelessWidget {
   }
 
   Widget _buildAppDrawer(BuildContext context, UserRole role, LiveNotificationSummary badges) {
-    final session = context.watch<AppCubit>().state.session;
+    AuthSession? session;
+    try {
+      session = context.watch<AppCubit>().state.session;
+    } catch (_) {}
     bool can(PermissionModule m) => PermissionMatrix.can(role, m, PermissionAction.view);
 
     return Drawer(
@@ -237,13 +239,13 @@ class AppShellPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          session?.displayName ?? DarviCorporateInfo.businessName,
+                          session?.displayName ?? 'Darvi Group Agri Tech',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.primaryDark),
                         ),
                         Text(
-                          'Role: ${role.displayName} • ${DarviCorporateInfo.businessName}',
+                          'Role: ${role.displayName} • Darvi Group Agri Tech',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),

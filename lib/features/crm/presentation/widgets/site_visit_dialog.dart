@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 
 class SiteVisitDialog extends StatefulWidget {
   const SiteVisitDialog({
@@ -49,13 +49,14 @@ class _SiteVisitDialogState extends State<SiteVisitDialog> {
           const Text('Schedule Farmland Site Visit'),
         ],
       ),
-      content: SizedBox(
-        width: 460,
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               Text(
                 'Investor: ${widget.lead.name} (${widget.lead.phone})',
                 style: const TextStyle(fontWeight: FontWeight.bold),
@@ -119,6 +120,7 @@ class _SiteVisitDialogState extends State<SiteVisitDialog> {
             ],
           ),
         ),
+      ),
       ),
       actions: [
         TextButton(

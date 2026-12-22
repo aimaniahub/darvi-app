@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../core/services/realtime_sync_service.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 enum PlotStatusFilter { all, available, reserved, booked, sold }
@@ -58,9 +61,23 @@ class PlotState {
 }
 
 class PlotCubit extends Cubit<PlotState> {
-  PlotCubit(this.plotRepository) : super(const PlotState());
+  PlotCubit(this.plotRepository, {RealtimeSyncService? syncService}) : super(const PlotState()) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'manual_refresh', 'projects', 'plots', 'plot_bookings'}.contains(table)) {
+        load();
+      }
+    });
+  }
 
   final PlotRepository plotRepository;
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   Future<void> load() async {
     emit(state.copyWith(isLoading: true, errorMessage: () => null));

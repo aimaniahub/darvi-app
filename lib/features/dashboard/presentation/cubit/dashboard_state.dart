@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/models/app_models.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/entities/app_entities.dart';
 
 class DashboardKpiData extends Equatable {

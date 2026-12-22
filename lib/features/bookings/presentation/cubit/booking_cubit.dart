@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../core/services/realtime_sync_service.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 enum BookingStatusFilter { all, booked, confirmed, cancelled, completed }
@@ -60,7 +63,23 @@ class BookingCubit extends Cubit<BookingState> {
     required this.partyRepository,
     required this.crmRepository,
     required this.accountRepository,
-  }) : super(const BookingState());
+    RealtimeSyncService? syncService,
+  }) : super(const BookingState()) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'manual_refresh', 'plot_bookings', 'plots', 'payments'}.contains(table)) {
+        load();
+      }
+    });
+  }
+
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   final BookingRepository bookingRepository;
   final PlotRepository plotRepository;

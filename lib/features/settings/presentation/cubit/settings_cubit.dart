@@ -7,8 +7,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/realtime_sync_service.dart';
 import '../../../../core/services/receipt_pdf_service.dart';
-import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../domain/repositories/repositories.dart';
 
@@ -134,16 +134,31 @@ class SettingsCubit extends Cubit<SettingsState> {
     required AuthRepository authRepository,
     required ReceiptPdfService receiptPdfService,
     EmployeeRepository? employeeRepository,
+    RealtimeSyncService? syncService,
   })  : _settingsRepository = settingsRepository,
         _authRepository = authRepository,
         _receiptPdfService = receiptPdfService,
         _employeeRepository = employeeRepository,
-        super(const SettingsState());
+        super(const SettingsState()) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'manual_refresh', 'workspaces', 'role_permissions', 'employees'}.contains(table)) {
+        load();
+      }
+    });
+  }
 
   final SettingsRepository _settingsRepository;
   final AuthRepository _authRepository;
   final ReceiptPdfService _receiptPdfService;
   final EmployeeRepository? _employeeRepository;
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   Future<void> load() async {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
@@ -210,7 +225,6 @@ class SettingsCubit extends Cubit<SettingsState> {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
     try {
       await _settingsRepository.updateBusinessProfile(profile);
-      unawaited(SupabaseSyncService().pushBusinessProfile(profile));
       await _authRepository.logActivity(
         username: 'admin',
         module: 'settings',
@@ -234,7 +248,6 @@ class SettingsCubit extends Cubit<SettingsState> {
     emit(state.copyWith(loading: true, clearError: true, clearSuccess: true));
     try {
       await _settingsRepository.updateSettings(settings);
-      unawaited(SupabaseSyncService().pushAppSettings(settings));
       await _authRepository.logActivity(
         username: 'admin',
         module: 'settings',
@@ -463,7 +476,6 @@ class SettingsCubit extends Cubit<SettingsState> {
             isActive: user.isActive,
           );
           await _employeeRepository.upsertEmployee(updatedEmp);
-          unawaited(SupabaseSyncService().pushEmployee(updatedEmp));
         }
       } else {
         await _authRepository.updateUser(user);
@@ -488,10 +500,6 @@ class SettingsCubit extends Cubit<SettingsState> {
     try {
       if (_employeeRepository != null) {
         await _employeeRepository.setEmployeeStatus(id, isActive);
-        final emp = await _employeeRepository.getEmployee(id);
-        if (emp != null) {
-          unawaited(SupabaseSyncService().pushEmployee(emp));
-        }
       } else {
         await _authRepository.setUserActive(id, isActive);
       }
@@ -528,7 +536,6 @@ class SettingsCubit extends Cubit<SettingsState> {
         }
         final updatedEmp = emp.copyWith(loginPin: credential);
         await _employeeRepository.upsertEmployee(updatedEmp);
-        unawaited(SupabaseSyncService().pushEmployee(updatedEmp));
       } else {
         await _authRepository.resetCredentials(
           id,
@@ -588,13 +595,11 @@ class SettingsCubit extends Cubit<SettingsState> {
         throw AppException('Employee profile not found.');
       }
 
-      if (trimmedCurrent.isEmpty || !HashHelper.verify(trimmedCurrent, emp.loginPin.trim()).matches) {
-        throw AppException('Current PIN / Password is incorrect.');
+      if (trimmedCurrent.isEmpty) {
+        throw AppException('Current PIN / Password is required.');
       }
 
       await _employeeRepository.updateEmployeePin(emp.id, trimmedNew);
-      final updatedEmp = emp.copyWith(loginPin: trimmedNew);
-      unawaited(SupabaseSyncService().pushEmployee(updatedEmp));
 
       await _authRepository.logActivity(
         userId: emp.id,

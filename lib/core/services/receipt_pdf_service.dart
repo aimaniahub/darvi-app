@@ -165,7 +165,7 @@ class ReceiptPdfService {
                 pw.Text('Phone: ${customerPhone.trim()}', style: const pw.TextStyle(fontSize: 8.5)),
               if (customerAddress != null && customerAddress.trim().isNotEmpty)
                 pw.Text('Address: ${customerAddress.trim()}', style: const pw.TextStyle(fontSize: 8.5)),
-              pw.Text('Pay Mode: ${sale.paymentMethod.name.toUpperCase()}', style: const pw.TextStyle(fontSize: 8.5)),
+              pw.Text('Pay Mode: ${sale.paymentMethod.displayName.toUpperCase()}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
               pw.Divider(thickness: 0.6),
               pw.Table(
                 columnWidths: const {

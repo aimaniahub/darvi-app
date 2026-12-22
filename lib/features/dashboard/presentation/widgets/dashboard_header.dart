@@ -4,7 +4,6 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/state/app_cubit.dart';
-import '../../../../data/local/seed/seed_data.dart';
 import '../../../shell/presentation/pages/app_shell_page.dart';
 
 class DashboardHeader extends StatelessWidget {
@@ -80,7 +79,7 @@ class DashboardHeader extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                DarviCorporateInfo.businessName,
+                                'Darvi Group Agri Tech',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(

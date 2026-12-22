@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 
 class LeadEditorDialog extends StatefulWidget {
   const LeadEditorDialog({
@@ -143,8 +143,8 @@ class _LeadEditorDialogState extends State<LeadEditorDialog> {
           Text(isEdit ? 'Edit Farmland Lead' : 'Register New Farmland Lead'),
         ],
       ),
-      content: SizedBox(
-        width: 560,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(

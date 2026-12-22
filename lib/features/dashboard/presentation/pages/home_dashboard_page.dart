@@ -32,7 +32,6 @@ class HomeDashboardPage extends StatelessWidget {
     } catch (_) {}
     return BlocProvider(
       create: (_) => DashboardCubit(
-        db: deps.database,
         salesRepository: deps.salesRepository,
         productRepository: deps.productRepository,
         partyRepository: deps.partyRepository,
@@ -41,6 +40,7 @@ class HomeDashboardPage extends StatelessWidget {
         plotRepository: deps.plotRepository,
         crmRepository: deps.crmRepository,
         bookingRepository: deps.bookingRepository,
+        syncService: deps.syncService,
       )..load(isAdmin: isAdmin, employeeId: empId),
       child: const _HomeDashboardView(),
     );
@@ -52,13 +52,13 @@ class _HomeDashboardView extends StatelessWidget {
 
   Future<LiveNotificationSummary> _loadNotifications(BuildContext context) async {
     try {
-      final deps = AppScope.of(context);
       final appCubit = context.read<AppCubit>();
       final session = appCubit.state.session;
-      return await LiveNotificationService(deps.database).load(
+      return await const LiveNotificationService().load(
         role: appCubit.currentRole,
         employeeId: session?.userId,
         employeeName: session?.displayName,
+        workspaceId: session?.workspaceId ?? 1,
       );
     } catch (_) {
       return const LiveNotificationSummary();
@@ -276,6 +276,7 @@ class _HomeDashboardView extends StatelessWidget {
                 } catch (_) {}
 
                 if (!isAdmin) {
+                  final empId = context.read<AppCubit>().state.session?.userId;
                   return <Widget>[
                     DarviContentCard(
                       backgroundColor: AppColors.primaryContainer.withValues(alpha: 0.45),
@@ -293,7 +294,7 @@ class _HomeDashboardView extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           const Text(
-                            'Create bills, generate quotations, print 58mm Bluetooth receipts, and track your earned incentives and payouts.',
+                            'Create bills, generate quotations, print 58mm Bluetooth receipts, and track your units sold, earned incentives, and payouts.',
                             style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -319,6 +320,44 @@ class _HomeDashboardView extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (empId != null) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      FutureBuilder<Map<String, dynamic>>(
+                        future: AppScope.of(context).employeeRepository.getEmployeeIncentiveSummary(employeeId: empId),
+                        builder: (context, snap) {
+                          final summary = snap.data ?? const <String, dynamic>{};
+                          final unitsMonth = (summary['unitsSoldMonth'] as num?)?.toInt() ?? 0;
+                          final unitsTotal = (summary['unitsSoldTotal'] as num?)?.toInt() ?? 0;
+                          final incMonth = (summary['incentiveEarnedMonth'] as num?)?.toDouble() ?? 0.0;
+                          final incTotal = (summary['incentiveEarnedTotal'] as num?)?.toDouble() ?? 0.0;
+                          final salesMonth = (summary['salesAmountMonth'] as num?)?.toDouble() ?? state.kpis.monthSales;
+                          final billsMonth = (summary['invoicesCountMonth'] as num?)?.toInt() ?? state.kpis.monthInvoices;
+                          return DarviMetricGrid(
+                            childAspectRatio: 1.5,
+                            cards: [
+                              DarviStatCard(
+                                title: 'Units Sold (Month)',
+                                value: '$unitsMonth',
+                                subtitle: 'All-time: $unitsTotal units',
+                                icon: DarviIcons.products,
+                              ),
+                              DarviStatCard(
+                                title: 'Incentives Earned',
+                                value: '₹${incMonth.toStringAsFixed(0)}',
+                                subtitle: 'All-time: ₹${incTotal.toStringAsFixed(0)}',
+                                icon: DarviIcons.checkCircle,
+                              ),
+                              DarviStatCard(
+                                title: 'My Month Sales',
+                                value: '₹${salesMonth.toStringAsFixed(0)}',
+                                subtitle: '$billsMonth bills completed',
+                                icon: DarviIcons.cash,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                     const DashboardQuickActions(),
                     const SizedBox(height: AppSpacing.xxl),

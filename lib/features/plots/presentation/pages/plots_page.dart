@@ -7,7 +7,7 @@ import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../core/widgets/widgets.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../cubit/plot_cubit.dart';
 import '../widgets/plot_detail_sheet.dart';
 import '../widgets/plot_editor_dialog.dart';
@@ -20,7 +20,7 @@ class PlotsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
     return BlocProvider(
-      create: (context) => PlotCubit(deps.plotRepository)..load(),
+      create: (context) => PlotCubit(deps.plotRepository, syncService: deps.syncService)..load(),
       child: const _PlotsView(),
     );
   }

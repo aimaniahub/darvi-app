@@ -1,17 +1,12 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/models/app_models.dart';
-import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
@@ -27,7 +22,7 @@ class ProductsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
     return BlocProvider(
-      create: (_) => ProductsCubit(deps.productRepository)..load(),
+      create: (_) => ProductsCubit(deps.productRepository, syncService: deps.syncService)..load(),
       child: const _ProductsView(),
     );
   }
@@ -1555,37 +1550,8 @@ class _ProductsViewState extends State<_ProductsView> {
                           return;
                         }
 
-                        String? resolvedImagePath = pickedImagePath;
-                        if (resolvedImagePath != null &&
-                            resolvedImagePath.trim().isNotEmpty &&
-                            !resolvedImagePath.startsWith('http://') &&
-                            !resolvedImagePath.startsWith('https://')) {
-                          final uploadedUrl = await SupabaseSyncService().uploadProductImage(
-                            filePath: resolvedImagePath,
-                            sku: trimmedSku,
-                          );
-                          if (uploadedUrl != null && uploadedUrl.isNotEmpty) {
-                            resolvedImagePath = uploadedUrl;
-                          } else {
-                            // Persist local copy outside cache so Android doesn't purge it
-                            try {
-                              final src = File(resolvedImagePath);
-                              if (await src.exists()) {
-                                final dir = await getApplicationDocumentsDirectory();
-                                final imgDir = Directory(p.join(dir.path, 'product_images'));
-                                if (!await imgDir.exists()) {
-                                  await imgDir.create(recursive: true);
-                                }
-                                final ext = p.extension(resolvedImagePath).isNotEmpty
-                                    ? p.extension(resolvedImagePath)
-                                    : '.jpg';
-                                final dest = File(p.join(imgDir.path, '${trimmedSku}_${DateTime.now().millisecondsSinceEpoch}$ext'));
-                                await src.copy(dest.path);
-                                resolvedImagePath = dest.path;
-                              }
-                            } catch (_) {}
-                          }
-                        }
+                        final String? resolvedImagePath = pickedImagePath;
+                        // SupabaseProductRepository.upsertProduct handles Storage upload for local paths.
 
                         final input = ProductUpsertInput(
                           id: existing?.id,

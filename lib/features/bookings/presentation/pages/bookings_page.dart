@@ -6,7 +6,7 @@ import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../core/widgets/widgets.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../cubit/booking_cubit.dart';
 import '../widgets/booking_detail_sheet.dart';
 import '../widgets/booking_editor_dialog.dart';
@@ -29,6 +29,7 @@ class BookingsPage extends StatelessWidget {
         partyRepository: deps.partyRepository,
         crmRepository: deps.crmRepository,
         accountRepository: deps.accountRepository,
+        syncService: deps.syncService,
       )..load(),
       child: _BookingsView(preselectedPlotId: preselectedPlotId),
     );

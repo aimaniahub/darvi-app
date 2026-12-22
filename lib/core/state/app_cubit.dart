@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/models/app_models.dart';
+import '../../core/services/realtime_sync_service.dart';
+import '../../core/services/supabase_client_provider.dart';
+import '../../data/supabase/supabase_auth_repository.dart';
 import '../../domain/entities/app_entities.dart';
 import '../../domain/repositories/repositories.dart';
 
@@ -46,16 +52,21 @@ class AppCubit extends Cubit<AppState> {
   AppCubit({
     required AuthRepository authRepository,
     required SettingsRepository settingsRepository,
+    RealtimeSyncService? syncService,
   })  : _authRepository = authRepository,
         _settingsRepository = settingsRepository,
+        _syncService = syncService,
         super(AppState.initial);
 
   final AuthRepository _authRepository;
   final SettingsRepository _settingsRepository;
+  final RealtimeSyncService? _syncService;
+  StreamSubscription<AuthState>? _authSub;
 
   Future<void> initialize() async {
     emit(state.copyWith(loading: true, clearError: true));
     try {
+      _authSub ??= _listenAuthChanges();
       final settings = await _settingsRepository.getSettings();
       emit(state.copyWith(settings: settings, loading: false));
     } catch (e) {
@@ -63,20 +74,47 @@ class AppCubit extends Cubit<AppState> {
     }
   }
 
+  StreamSubscription<AuthState>? _listenAuthChanges() {
+    try {
+      return SupabaseClientProvider.client.auth.onAuthStateChange.listen((data) {
+        if (data.event == AuthChangeEvent.signedOut && state.session != null) {
+          _syncService?.stop();
+          emit(state.copyWith(clearSession: true));
+        }
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<bool> loginCashier(String pin) async {
     emit(state.copyWith(loading: true, clearError: true));
-    final role = await _authRepository.loginWithPin(pin);
-    if (role == null) {
-      emit(state.copyWith(loading: false, error: 'Invalid credentials'));
+    try {
+      AuthSession? session;
+      if (_authRepository is SupabaseAuthRepository) {
+        session = await _authRepository.loginEmployeeWithPin(
+          employeeCode: 'EMP002',
+          pin: pin,
+        );
+      } else {
+        final role = await _authRepository.loginWithPin(pin);
+        if (role != null) session = AuthSession(role: role, loginTime: DateTime.now());
+      }
+      if (session == null) {
+        emit(state.copyWith(loading: false, error: 'Invalid credentials'));
+        return false;
+      }
+      _syncService?.startForWorkspace(session.workspaceId);
+      AppSettingsModel? refreshed;
+      try {
+        refreshed = await _settingsRepository.getSettings();
+      } catch (_) {}
+      emit(state.copyWith(loading: false, session: session, settings: refreshed));
+      return true;
+    } catch (e) {
+      emit(state.copyWith(loading: false, error: e.toString()));
       return false;
     }
-    emit(
-      state.copyWith(
-        loading: false,
-        session: AuthSession(role: role, loginTime: DateTime.now()),
-      ),
-    );
-    return true;
   }
 
   Future<bool> loginEmployee({
@@ -85,54 +123,109 @@ class AppCubit extends Cubit<AppState> {
   }) async {
     emit(state.copyWith(loading: true, clearError: true));
     final trimmed = pin.trim();
-    final empPin = employee.loginPin.trim();
-    if (trimmed.isEmpty || empPin.isEmpty || !HashHelper.verify(trimmed, empPin).matches) {
-      emit(state.copyWith(loading: false, error: 'Invalid credentials'));
+    if (trimmed.isEmpty) {
+      emit(state.copyWith(loading: false, error: 'Please enter your PIN'));
       return false;
     }
 
-    final parsed = UserRoleX.fromValue(employee.role);
-    final role = parsed == UserRole.admin ? UserRole.cashier : parsed;
+    try {
+      AuthSession? session;
+      if (_authRepository is SupabaseAuthRepository) {
+        session = await _authRepository.loginEmployeeWithPin(
+          employeeId: employee.id,
+          pin: trimmed,
+        );
+      } else {
+        session = await _authRepository.loginWithCredentials(
+          employee.employeeCode,
+          trimmed,
+        );
+      }
 
-    emit(
-      state.copyWith(
-        loading: false,
-        session: AuthSession(
-          role: role,
-          loginTime: DateTime.now(),
-          userId: employee.id,
-          username: employee.employeeCode,
-          displayName: employee.name,
+      if (session == null) {
+        emit(state.copyWith(loading: false, error: 'Invalid credentials'));
+        return false;
+      }
+
+      _syncService?.startForWorkspace(session.workspaceId);
+      AppSettingsModel? refreshed;
+      try {
+        refreshed = await _settingsRepository.getSettings();
+      } catch (_) {}
+
+      emit(
+        state.copyWith(
+          loading: false,
+          session: session,
+          settings: refreshed,
         ),
-      ),
-    );
-    return true;
+      );
+      return true;
+    } catch (e) {
+      emit(state.copyWith(loading: false, error: e.toString()));
+      return false;
+    }
   }
 
   Future<bool> loginAdmin(String password) async {
     emit(state.copyWith(loading: true, clearError: true));
-    final role = await _authRepository.loginAsAdmin(password);
-    if (role == null) {
-      emit(state.copyWith(loading: false, error: 'Invalid credentials'));
+    try {
+      AuthSession? session;
+      if (_authRepository is SupabaseAuthRepository) {
+        session = await _authRepository.loginEmployeeWithPin(
+          employeeCode: 'ADMIN001',
+          pin: password,
+        );
+        if (session != null && session.role != UserRole.admin) {
+          session = null;
+        }
+      } else {
+        final role = await _authRepository.loginAsAdmin(password);
+        if (role != null) {
+          session = AuthSession(
+            role: role,
+            loginTime: DateTime.now(),
+            username: 'darvigroup@gmail.com',
+            displayName: 'Darvi Administrator',
+          );
+        }
+      }
+
+      if (session == null) {
+        emit(state.copyWith(loading: false, error: 'Invalid credentials'));
+        return false;
+      }
+
+      _syncService?.startForWorkspace(session.workspaceId);
+      AppSettingsModel? refreshed;
+      try {
+        refreshed = await _settingsRepository.getSettings();
+      } catch (_) {}
+
+      emit(
+        state.copyWith(
+          loading: false,
+          session: session,
+          settings: refreshed,
+        ),
+      );
+      return true;
+    } catch (e) {
+      emit(state.copyWith(loading: false, error: e.toString()));
       return false;
     }
-    emit(
-      state.copyWith(
-        loading: false,
-        session: AuthSession(
-          role: role,
-          loginTime: DateTime.now(),
-          username: 'darvigroup@gmail.com',
-          displayName: 'Darvi Administrator',
-        ),
-      ),
-    );
-    return true;
   }
 
   Future<void> logout() async {
+    _syncService?.stop();
     await _authRepository.logout();
     emit(state.copyWith(clearSession: true));
+  }
+
+  @override
+  Future<void> close() {
+    _authSub?.cancel();
+    return super.close();
   }
 
   Future<void> updateSettings(AppSettingsModel settings) async {

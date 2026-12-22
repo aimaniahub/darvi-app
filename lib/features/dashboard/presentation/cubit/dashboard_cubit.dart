@@ -1,18 +1,17 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/models/app_models.dart';
-import '../../../../core/services/supabase_sync_service.dart';
+import '../../../../core/services/realtime_sync_service.dart';
+import '../../../../core/services/supabase_client_provider.dart';
 import '../../../../core/utils/money_calculator.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 import 'dashboard_state.dart';
 
 class DashboardCubit extends Cubit<DashboardState> {
   DashboardCubit({
-    required this.db,
     required this.salesRepository,
     required this.productRepository,
     required this.partyRepository,
@@ -21,10 +20,11 @@ class DashboardCubit extends Cubit<DashboardState> {
     required this.plotRepository,
     required this.crmRepository,
     required this.bookingRepository,
+    RealtimeSyncService? syncService,
   }) : super(const DashboardState()) {
-    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
       if (isClosed) return;
-      if (const {'all', 'sales', 'products', 'expenses', 'incentive_claims'}.contains(table)) {
+      if (const {'manual_refresh', 'sales', 'products', 'expenses', 'incentive_claims'}.contains(table)) {
         load(period: _lastPeriod, isAdmin: _lastIsAdmin, employeeId: _lastEmployeeId);
       }
     });
@@ -41,7 +41,6 @@ class DashboardCubit extends Cubit<DashboardState> {
     return super.close();
   }
 
-  final AppDatabase db;
   final SalesRepository salesRepository;
   final ProductRepository productRepository;
   final PartyRepository partyRepository;
@@ -77,13 +76,20 @@ class DashboardCubit extends Cubit<DashboardState> {
       final monthSalesTotal = MoneyCalculator.round2(monthSalesRows.fold(0.0, (sum, s) => sum + s.total));
 
       // 2. Fetch payments today (collections)
-      final paymentsTodayRow = await db.customSelect('''
-        SELECT COALESCE(SUM(amount), 0.0) as total
-        FROM payments
-        WHERE payment_type = 'customer_receipt'
-          AND strftime('%Y-%m-%d', datetime(created_at, 'unixepoch')) = ?;
-      ''', variables: [Variable.withString(_formatDateOnly(now))]).getSingle();
-      final todayCollections = (paymentsTodayRow.data['total'] as num).toDouble();
+      double todayCollections = 0.0;
+      if (SupabaseClientProvider.isAuthenticated) {
+        final todayStart = DateTime(now.year, now.month, now.day).toIso8601String();
+        final payRows = await SupabaseClientProvider.client
+            .from('payments')
+            .select('amount')
+            .eq('direction', 'in')
+            .eq('party_type', 'customer')
+            .gte('created_at', todayStart);
+        todayCollections = payRows.fold<double>(
+          0.0,
+          (sum, r) => sum + ((r['amount'] as num?)?.toDouble() ?? 0.0),
+        );
+      }
 
       // 3. Customers & Receivables
       final customers = await partyRepository.getCustomers();
@@ -210,14 +216,11 @@ class DashboardCubit extends Cubit<DashboardState> {
 
   void changePeriod(String period) {
     if (state.selectedPeriod == period) return;
-    load(period: period);
+    load(period: period, isAdmin: _lastIsAdmin, employeeId: _lastEmployeeId);
   }
 
   bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
-
-  String _formatDateOnly(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   List<DailyTrendPoint> _computeTrendDays(List<SaleSummary> sales, String period, DateTime now) {
     final p = period.toUpperCase();
@@ -240,19 +243,23 @@ class DashboardCubit extends Cubit<DashboardState> {
   }
 
   Future<List<Map<String, dynamic>>> _computeTopProducts(List<SaleSummary> monthSales) async {
-    if (monthSales.isEmpty) return [];
-    final saleIds = monthSales.map((s) => s.id).toSet();
-    final allItems = await db.select(db.saleItems).get();
-    final monthItems = allItems.where((item) => saleIds.contains(item.saleId));
+    if (monthSales.isEmpty || !SupabaseClientProvider.isAuthenticated) return [];
+    final saleIds = monthSales.map((s) => s.id).toList();
+    final monthItems = await SupabaseClientProvider.client
+        .from('sale_items')
+        .select('name_snapshot, qty, line_total')
+        .inFilter('sale_id', saleIds);
 
     final map = <String, Map<String, dynamic>>{};
     for (final item in monthItems) {
-      final name = item.nameSnapshot;
+      final name = item['name_snapshot']?.toString() ?? 'Item';
+      final qty = (item['qty'] as num?)?.toInt() ?? 0;
+      final lineTotal = (item['line_total'] as num?)?.toDouble() ?? 0.0;
       if (!map.containsKey(name)) {
         map[name] = {'name': name, 'qty': 0, 'revenue': 0.0};
       }
-      map[name]!['qty'] = (map[name]!['qty'] as int) + item.qty;
-      map[name]!['revenue'] = (map[name]!['revenue'] as double) + item.lineTotal;
+      map[name]!['qty'] = (map[name]!['qty'] as int) + qty;
+      map[name]!['revenue'] = (map[name]!['revenue'] as double) + lineTotal;
     }
 
     final list = map.values.toList();

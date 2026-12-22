@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../core/services/realtime_sync_service.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 enum CrmStageFilter { all, newStage, contacted, interested, siteVisit, negotiation, converted, lost }
@@ -82,11 +85,26 @@ class CrmCubit extends Cubit<CrmState> {
     required this.crmRepository,
     required this.employeeRepository,
     required this.plotRepository,
-  }) : super(const CrmState());
+    RealtimeSyncService? syncService,
+  }) : super(const CrmState()) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'manual_refresh', 'leads', 'site_visits', 'crm_follow_ups'}.contains(table)) {
+        load();
+      }
+    });
+  }
 
   final CrmRepository crmRepository;
   final EmployeeRepository employeeRepository;
   final PlotRepository plotRepository;
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   String? _mapFilterToDb(CrmStageFilter filter) {
     switch (filter) {

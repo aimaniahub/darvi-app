@@ -30,6 +30,7 @@ class PosPage extends StatelessWidget {
         accountRepository: deps.accountRepository,
         scannerService: deps.barcodeScannerService,
         receiptPdfService: deps.receiptPdfService,
+        syncService: deps.syncService,
         initialEmployeeId: session?.userId,
         initialCashierName: session?.displayName,
       )..load(),

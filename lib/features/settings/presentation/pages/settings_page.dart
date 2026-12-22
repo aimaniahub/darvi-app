@@ -34,6 +34,7 @@ class SettingsPage extends StatelessWidget {
         authRepository: deps.authRepository,
         receiptPdfService: deps.receiptPdfService,
         employeeRepository: deps.employeeRepository,
+        syncService: deps.syncService,
       )..load()),
       child: const _SettingsView(),
     );
@@ -931,7 +932,7 @@ class _BackupAndRestoreSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Database Backup & Integrity Protection', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                      Text('Exports complete Drift SQLite schema, products, inventory, accounts, and sales with SHA-256 validation.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      Text('Creates a Supabase-backed recovery snapshot with integrity validation.', style: TextStyle(fontSize: 12, color: Colors.grey)),
                     ],
                   ),
                 ),
@@ -1702,7 +1703,7 @@ class _InvoiceManagementSectionState extends State<_InvoiceManagementSection> {
                 border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
               ),
               child: const Text(
-                'ALL sales data related to this bill (line items, payments, ledger entries, employee incentive claims, and stock movements) will be permanently deleted from the local database and Supabase. Product stock quantities will be restored, and all dashboards & employee screens will update immediately.',
+                'ALL sales data related to this bill (line items, payments, ledger entries, employee incentive claims, and stock movements) will be permanently deleted from Supabase. Product stock quantities will be restored, and all dashboards & employee screens will update immediately.',
                 style: TextStyle(fontSize: 12.5, color: AppColors.error),
               ),
             ),

@@ -6,7 +6,7 @@ import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../core/widgets/widgets.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../cubit/quotation_cubit.dart';
 import '../widgets/quotation_detail_sheet.dart';
 import '../widgets/quotation_editor_dialog.dart';
@@ -32,6 +32,7 @@ class QuotationsPage extends StatelessWidget {
         productRepository: deps.productRepository,
         plotRepository: deps.plotRepository,
         accountRepository: deps.accountRepository,
+        syncService: deps.syncService,
       )..load(),
       child: _QuotationsView(preselectedPlot: preselectedPlot, preselectedLead: preselectedLead),
     );

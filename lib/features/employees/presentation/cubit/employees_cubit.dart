@@ -1,14 +1,11 @@
 import 'dart:async';
 
-import 'dart:async';
-
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
-import '../../../../core/services/supabase_sync_service.dart';
-import '../../../../core/services/supabase_sync_service.dart';
+import '../../../../core/services/realtime_sync_service.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 class EmployeesState extends Equatable {
@@ -158,15 +155,27 @@ class EmployeesState extends Equatable {
 }
 
 class EmployeesCubit extends Cubit<EmployeesState> {
-  EmployeesCubit({required EmployeeRepository employeeRepository})
-      : _employeeRepository = employeeRepository,
+  EmployeesCubit({
+    required EmployeeRepository employeeRepository,
+    RealtimeSyncService? syncService,
+  })  : _employeeRepository = employeeRepository,
         super(EmployeesState(
           selectedMonth: DateTime.now().month,
           selectedYear: DateTime.now().year,
         )) {
-    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
       if (isClosed) return;
-      if (const {'all', 'sales', 'employees', 'incentive_claims', 'attendances'}.contains(table)) {
+      if (const {
+        'manual_refresh',
+        'sales',
+        'employees',
+        'incentive_claims',
+        'incentive_rules',
+        'sales_targets',
+        'payroll_records',
+        'leave_requests',
+        'attendances',
+      }.contains(table)) {
         load();
       }
     });
@@ -269,7 +278,6 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     emit(state.copyWith(loading: true, clearError: true));
     try {
       await _employeeRepository.upsertEmployee(e);
-      unawaited(SupabaseSyncService().pushEmployee(e));
       await load();
     } on AppException catch (err) {
       emit(state.copyWith(loading: false, error: err.message));
@@ -286,10 +294,6 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     emit(state.copyWith(loading: true, clearError: true));
     try {
       await _employeeRepository.setEmployeeStatus(id, isActive);
-      final updated = await _employeeRepository.getEmployee(id);
-      if (updated != null) {
-        unawaited(SupabaseSyncService().pushEmployee(updated));
-      }
       await load();
     } on AppException catch (err) {
       emit(state.copyWith(loading: false, error: err.message));
@@ -313,7 +317,6 @@ class EmployeesCubit extends Cubit<EmployeesState> {
       if (emp == null) throw AppException('Employee record not found');
       final updated = emp.copyWith(role: newRole);
       await _employeeRepository.upsertEmployee(updated);
-      unawaited(SupabaseSyncService().pushEmployee(updated));
       await load();
     } on AppException catch (err) {
       emit(state.copyWith(loading: false, error: err.message));
@@ -329,11 +332,7 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     }
     emit(state.copyWith(loading: true, clearError: true));
     try {
-      final emp = await _employeeRepository.getEmployee(id);
       await _employeeRepository.deleteEmployee(id, callerRole: callerRole);
-      if (emp != null) {
-        unawaited(SupabaseSyncService().deleteEmployeeRemote(emp.employeeCode));
-      }
       await load();
     } on AppException catch (err) {
       emit(state.copyWith(loading: false, error: err.message));
@@ -485,7 +484,6 @@ class EmployeesCubit extends Cubit<EmployeesState> {
     emit(state.copyWith(loading: true, clearError: true));
     try {
       await _employeeRepository.saveHoliday(holiday);
-      unawaited(SupabaseSyncService().pushHoliday(holiday));
       await load();
     } catch (err) {
       emit(state.copyWith(loading: false, error: err.toString()));

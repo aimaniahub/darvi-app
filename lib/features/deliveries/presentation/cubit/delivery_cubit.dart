@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../core/services/realtime_sync_service.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 enum DeliveryStatusFilter { all, pending, packed, dispatched, inTransit, delivered, failed }
@@ -55,12 +58,27 @@ class DeliveryCubit extends Cubit<DeliveryState> {
     required this.salesRepository,
     required this.partyRepository,
     required this.productRepository,
-  }) : super(const DeliveryState());
+    RealtimeSyncService? syncService,
+  }) : super(const DeliveryState()) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'manual_refresh', 'delivery_orders', 'sales'}.contains(table)) {
+        load();
+      }
+    });
+  }
 
   final DeliveryRepository deliveryRepository;
   final SalesRepository salesRepository;
   final PartyRepository partyRepository;
   final ProductRepository productRepository;
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   String? _mapFilterToDb(DeliveryStatusFilter filter) {
     switch (filter) {

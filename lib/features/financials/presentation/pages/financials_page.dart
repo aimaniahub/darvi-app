@@ -1192,8 +1192,8 @@ class _FinancialsViewState extends State<_FinancialsView> with SingleTickerProvi
             ),
           ],
         ),
-        content: SizedBox(
-          width: 440,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1429,8 +1429,8 @@ class _FinancialsViewState extends State<_FinancialsView> with SingleTickerProvi
                   const Text('Inter-Account Transfer', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ],
               ),
-              content: SizedBox(
-                width: 440,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1544,8 +1544,8 @@ class _FinancialsViewState extends State<_FinancialsView> with SingleTickerProvi
             const Text('Record Money Received', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
-        content: SizedBox(
-          width: 440,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1667,8 +1667,8 @@ class _FinancialsViewState extends State<_FinancialsView> with SingleTickerProvi
             const Text('Record Money Paid', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
-        content: SizedBox(
-          width: 440,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1798,8 +1798,8 @@ class _FinancialsViewState extends State<_FinancialsView> with SingleTickerProvi
                 ),
               ],
             ),
-            content: SizedBox(
-              width: 440,
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

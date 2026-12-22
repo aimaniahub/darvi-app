@@ -159,8 +159,8 @@ class _DeliveryEditorDialogState extends State<DeliveryEditorDialog> {
           const Text('New Delivery Order'),
         ],
       ),
-      content: SizedBox(
-        width: 560,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(

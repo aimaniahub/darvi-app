@@ -1,4 +1,5 @@
 import '../../core/models/app_models.dart';
+import '../../core/models/employee_request_model.dart';
 import '../entities/app_entities.dart';
 
 class SaleCheckoutResult {
@@ -170,6 +171,9 @@ abstract class ProductRepository {
     String? batchNumber,
     DateTime? expiryDate,
     int? supplierId,
+    String? supplierInvoiceNo,
+    DateTime? receivedAt,
+    String? location,
     String? notes,
   });
 
@@ -615,7 +619,13 @@ abstract class EmployeeRepository {
   Future<int> saveHoliday(HolidayModel holiday);
 
   // Payroll
-  Future<List<PayrollRecordModel>> getPayrollRecords({int workspaceId = 1, int? month, int? year, UserRole? callerRole});
+  Future<List<PayrollRecordModel>> getPayrollRecords({
+    int workspaceId = 1,
+    int? month,
+    int? year,
+    int? employeeId,
+    UserRole? callerRole,
+  });
 
   Future<int> processPayroll({
     int workspaceId = 1,
@@ -652,6 +662,13 @@ abstract class EmployeeRepository {
     required int employeeId,
     required DateTime startDate,
     required DateTime endDate,
+    int workspaceId = 1,
+  });
+
+  Future<Map<String, dynamic>> getEmployeeIncentiveSummary({
+    required int employeeId,
+    int? month,
+    int? year,
     int workspaceId = 1,
   });
 
@@ -967,4 +984,41 @@ abstract class DeliveryRepository {
     String? proofOfDelivery,
     String? notes,
   });
+}
+
+abstract class EmployeeRequestRepository {
+  Future<int> submitBillRequest({
+    required String employeeName,
+    int? customerId,
+    required String customerName,
+    String? customerPhone,
+    required SaleCheckoutInput checkoutInput,
+    required List<CartItem> cartItems,
+    required double subtotal,
+    required double discountTotal,
+    required double taxTotal,
+    required double totalAmount,
+  });
+
+  Future<int> submitQuotationRequest({
+    required String employeeName,
+    required int quotationId,
+    required String quotationNumber,
+    required String customerName,
+    String? customerPhone,
+    required double totalAmount,
+    required List<Map<String, dynamic>> items,
+    String? notes,
+  });
+
+  Future<List<EmployeeRequestModel>> getRequests({
+    String? statusFilter,
+    String? employeeNameFilter,
+  });
+
+  Future<int> getPendingCount();
+
+  Future<void> approveRequest(EmployeeRequestModel request, {String? adminNote});
+
+  Future<void> rejectRequest(EmployeeRequestModel request, {String? adminNote});
 }

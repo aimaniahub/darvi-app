@@ -80,14 +80,26 @@ extension SaleStatusX on SaleStatus {
 }
 
 extension UserRoleX on UserRole {
-  static const List<UserRole> selectableRoles = [UserRole.admin, UserRole.cashier];
+  static const List<UserRole> selectableRoles = [
+    UserRole.admin,
+    UserRole.manager,
+    UserRole.cashier,
+    UserRole.fieldOfficer,
+    UserRole.agronomist,
+  ];
 
   String get value {
     switch (this) {
       case UserRole.admin:
         return 'admin';
-      default:
+      case UserRole.manager:
+        return 'manager';
+      case UserRole.cashier:
         return 'cashier';
+      case UserRole.fieldOfficer:
+        return 'field_officer';
+      case UserRole.agronomist:
+        return 'agronomist';
     }
   }
 
@@ -95,14 +107,32 @@ extension UserRoleX on UserRole {
     switch (this) {
       case UserRole.admin:
         return 'Admin';
-      default:
+      case UserRole.manager:
+        return 'Manager';
+      case UserRole.cashier:
         return 'Nursery Employee';
+      case UserRole.fieldOfficer:
+        return 'Field Officer';
+      case UserRole.agronomist:
+        return 'Agronomist';
     }
   }
 
   static UserRole fromValue(String value) {
-    if (value == 'admin') return UserRole.admin;
-    return UserRole.cashier;
+    switch (value.trim().toLowerCase()) {
+      case 'admin':
+        return UserRole.admin;
+      case 'manager':
+        return UserRole.manager;
+      case 'field_officer':
+      case 'fieldofficer':
+        return UserRole.fieldOfficer;
+      case 'agronomist':
+        return UserRole.agronomist;
+      case 'cashier':
+      default:
+        return UserRole.cashier;
+    }
   }
 }
 
@@ -2479,7 +2509,7 @@ class PermissionMatrix {
     // Admin has superuser access to all modules and actions
     if (role == UserRole.admin) return true;
 
-    final override = _dbOverrides[_key(UserRole.cashier, module)];
+    final override = _dbOverrides[_key(role, module)];
     if (override != null && override.containsKey(action)) {
       return override[action]!;
     }

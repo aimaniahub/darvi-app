@@ -10,8 +10,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/esc_pos_generator.dart';
+import '../../../../core/services/realtime_sync_service.dart';
 import '../../../../core/services/receipt_pdf_service.dart';
-import '../../../../core/services/supabase_sync_service.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../domain/entities/app_entities.dart';
@@ -426,6 +426,7 @@ class PosCubit extends Cubit<PosState> {
     required ReceiptPdfService receiptPdfService,
     AccountRepository? accountRepository,
     ThermalPrinterService? thermalPrinterService,
+    RealtimeSyncService? syncService,
     int? initialEmployeeId,
     String? initialCashierName,
   })  : _productRepository = productRepository,
@@ -440,9 +441,9 @@ class PosCubit extends Cubit<PosState> {
           employeeId: initialEmployeeId,
           cashierName: initialCashierName ?? 'Cashier 1',
         )) {
-    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
       if (isClosed) return;
-      if (const {'all', 'products', 'categories', 'customers', 'sales'}.contains(table)) {
+      if (const {'manual_refresh', 'products', 'categories', 'customers', 'sales'}.contains(table)) {
         _reloadCatalogSilently();
       }
     });
@@ -1052,6 +1053,23 @@ class PosCubit extends Cubit<PosState> {
     }
   }
 
+  /// Completes a sale after PayU Dynamic QR or CheckoutPro confirms payment.
+  Future<void> completeGatewayCheckout({
+    required PaymentMethod method,
+    required String transactionRef,
+  }) async {
+    emit(
+      state.copyWith(
+        paymentMethod: method,
+        paid: state.total,
+        isManualPaidOverride: true,
+        paymentReference: transactionRef,
+        clearError: true,
+      ),
+    );
+    await checkout();
+  }
+
   // Checkout and Invoice Preview
   Future<void> checkout() async {
     if (state.isCheckingOut || state.loading) {
@@ -1095,13 +1113,6 @@ class PosCubit extends Cubit<PosState> {
         phone: custPhone,
         address: custAddress.isEmpty ? null : custAddress,
       );
-      unawaited(
-        SupabaseSyncService().pushCustomer(
-          name: custName,
-          phone: custPhone,
-          address: custAddress.isEmpty ? null : custAddress,
-        ),
-      );
 
       final result = await _salesRepository.checkout(
         SaleCheckoutInput(
@@ -1144,25 +1155,6 @@ class PosCubit extends Cubit<PosState> {
         ..writeln('Total: Rs.${result.total.toStringAsFixed(2)}')
         ..writeln('Paid (${state.paymentMethod.displayName}): Rs.${state.paid.toStringAsFixed(2)}');
 
-      unawaited(
-        SupabaseSyncService().pushSale(
-          invoiceNo: result.invoiceNo,
-          subtotal: state.subtotal,
-          discountTotal: state.orderDiscount,
-          taxTotal: state.tax,
-          total: result.total,
-          paid: state.paid,
-          paymentMethod: state.paymentMethod.value,
-          cashierName: state.cashierName,
-          employeeId: state.employeeId,
-          customerName: custName,
-          customerPhone: custPhone,
-          customerAddress: custAddress.isEmpty ? null : custAddress,
-          receiptText: receiptBuffer.toString(),
-          items: saleDetail?.items ?? const [],
-        ),
-      );
-
       emit(
         state.copyWith(
           isCheckingOut: false,
@@ -1185,6 +1177,7 @@ class PosCubit extends Cubit<PosState> {
         ),
       );
 
+      unawaited(refreshPrinters());
       if (state.autoPrintOnCheckout && saleDetail != null) {
         printReceiptSmooth(saleDetail: saleDetail);
       }
@@ -1470,16 +1463,24 @@ class PosCubit extends Cubit<PosState> {
     }
   }
 
-  // Thermal & PDF Printing
+  // Thermal & PDF Printing (filtered to Seznik printers)
+  static bool isSeznikPrinter(String name) {
+    final lower = name.toLowerCase();
+    return lower.contains('seznik') || lower.contains('sseznik');
+  }
+
   Future<void> refreshPrinters() async {
     try {
-      final devices = await _thermalPrinterService.getPairedDevices();
+      final allDevices = await _thermalPrinterService.getPairedDevices();
+      final seznikDevices = allDevices.where((d) => isSeznikPrinter(d.name)).toList();
       emit(
         state.copyWith(
-          pairedPrinters: devices,
+          pairedPrinters: seznikDevices,
           isPrinterConnected: _thermalPrinterService.status == BluetoothPrinterStatus.connected,
           connectedPrinterAddress: _thermalPrinterService.connectedAddress,
-          printerStatusMessage: devices.isEmpty ? 'No paired Bluetooth devices' : '${devices.length} printer(s) found',
+          printerStatusMessage: seznikDevices.isEmpty
+              ? 'No Seznik Bluetooth printer paired'
+              : '${seznikDevices.length} Seznik printer(s) found',
         ),
       );
     } catch (e) {

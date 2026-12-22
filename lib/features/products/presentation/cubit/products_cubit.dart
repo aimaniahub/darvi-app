@@ -5,7 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/models/app_models.dart';
-import '../../../../core/services/supabase_sync_service.dart';
+import '../../../../core/services/realtime_sync_service.dart';
 import '../../../../domain/entities/app_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
@@ -125,15 +125,19 @@ class ProductsState extends Equatable {
 }
 
 class ProductsCubit extends Cubit<ProductsState> {
-  ProductsCubit(this._productRepository) : super(const ProductsState()) {
-    _syncSub = SupabaseSyncService.onTableChanged.listen((table) {
+  ProductsCubit(
+    this._productRepository, {
+    RealtimeSyncService? syncService,
+  }) : super(const ProductsState()) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
       if (isClosed) return;
       if (const {
-        'all',
+        'manual_refresh',
         'products',
         'categories',
         'product_batches',
         'stock_movements',
+        'inward_stock_receipts',
         'purchases',
         'purchase_invoices',
         'sales',
@@ -179,9 +183,6 @@ class ProductsCubit extends Cubit<ProductsState> {
   Future<void> load({bool syncRemote = false}) async {
     emit(state.copyWith(loading: true, clearError: true));
     try {
-      if (syncRemote) {
-        await SupabaseSyncService.refreshFromRemoteNow();
-      }
       final categories = await _productRepository.getCategories();
       final products = await _productRepository.getProducts(filter: state.filter);
       final batches = await _productRepository.getBatches();
@@ -336,6 +337,9 @@ class ProductsCubit extends Cubit<ProductsState> {
     String? batchNumber,
     DateTime? expiryDate,
     int? supplierId,
+    String? supplierInvoiceNo,
+    DateTime? receivedAt,
+    String? location,
     String? notes,
   }) async {
     emit(state.copyWith(loading: true, clearError: true));
@@ -347,6 +351,9 @@ class ProductsCubit extends Cubit<ProductsState> {
         batchNumber: batchNumber,
         expiryDate: expiryDate,
         supplierId: supplierId,
+        supplierInvoiceNo: supplierInvoiceNo,
+        receivedAt: receivedAt,
+        location: location,
         notes: notes,
       );
       await load();

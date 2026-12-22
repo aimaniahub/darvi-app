@@ -9,14 +9,26 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../data/local/db/app_database.dart';
-import '../../data/local/seed/seed_data.dart';
+import '../models/app_models.dart';
+import '../../domain/entities/vikshha_entities.dart';
+
+class _QuotationCompanyFallback {
+  static const String businessName = 'Darvi Group Agri Tech';
+  static const String gstin = '29AABCD1234E1Z5';
+  static const String address = 'Bengaluru, Karnataka';
+  static const String phone = '+91 80 0000 0000';
+}
 
 class QuotationPdfService {
   Future<Uint8List> buildPdfBytes({
     required Quotation quotation,
     required List<QuotationItem> items,
+    BusinessProfileModel? businessProfile,
   }) async {
+    final businessName = businessProfile?.businessName ?? _QuotationCompanyFallback.businessName;
+    final gstin = businessProfile?.gstin ?? _QuotationCompanyFallback.gstin;
+    final address = businessProfile?.address ?? _QuotationCompanyFallback.address;
+    final phone = businessProfile?.phone ?? _QuotationCompanyFallback.phone;
     pw.MemoryImage? logoImage;
     try {
       final logoBytes = await rootBundle.load('assets/darvi_logo.png');
@@ -44,19 +56,19 @@ class QuotationPdfService {
                       if (logoImage != null) pw.Image(logoImage, height: 42),
                       pw.SizedBox(height: 6),
                       pw.Text(
-                        DarviCorporateInfo.businessName,
+                        businessName,
                         style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
                       ),
                       pw.Text(
-                        'GSTIN: ${DarviCorporateInfo.gstin}',
+                        'GSTIN: $gstin',
                         style: const pw.TextStyle(fontSize: 10),
                       ),
                       pw.Text(
-                        DarviCorporateInfo.address,
+                        address,
                         style: const pw.TextStyle(fontSize: 9),
                       ),
                       pw.Text(
-                        'Phone: ${DarviCorporateInfo.phone}',
+                        'Phone: $phone',
                         style: const pw.TextStyle(fontSize: 9),
                       ),
                     ],
@@ -246,16 +258,24 @@ class QuotationPdfService {
     );
   }
 
-  Future<void> shareQuotation({required Quotation quotation, required List<QuotationItem> items}) async {
-    final bytes = await buildPdfBytes(quotation: quotation, items: items);
+  Future<void> shareQuotation({
+    required Quotation quotation,
+    required List<QuotationItem> items,
+    BusinessProfileModel? businessProfile,
+  }) async {
+    final bytes = await buildPdfBytes(quotation: quotation, items: items, businessProfile: businessProfile);
     final output = await getTemporaryDirectory();
     final file = File(p.join(output.path, '${quotation.quotationNumber}.pdf'));
     await file.writeAsBytes(bytes);
-    await Share.shareXFiles([XFile(file.path)], text: 'Quotation ${quotation.quotationNumber} from Darvi Group Agri Tech');
+    await Share.shareXFiles([XFile(file.path)], text: 'Quotation ${quotation.quotationNumber} from ${businessProfile?.businessName ?? _QuotationCompanyFallback.businessName}');
   }
 
-  Future<void> printQuotation({required Quotation quotation, required List<QuotationItem> items}) async {
-    final bytes = await buildPdfBytes(quotation: quotation, items: items);
+  Future<void> printQuotation({
+    required Quotation quotation,
+    required List<QuotationItem> items,
+    BusinessProfileModel? businessProfile,
+  }) async {
+    final bytes = await buildPdfBytes(quotation: quotation, items: items, businessProfile: businessProfile);
     await Printing.layoutPdf(onLayout: (format) async => bytes);
   }
 }

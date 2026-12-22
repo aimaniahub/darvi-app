@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:qr/qr.dart';
 
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/models/app_models.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../domain/entities/app_entities.dart';
 
@@ -325,7 +326,7 @@ class PosThermalReceiptPreview extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              _receiptRow('Pay Mode   :', sale.paymentMethod.name.toUpperCase()),
+              _receiptRow('Pay Mode   :', sale.paymentMethod.displayName.toUpperCase()),
               _receiptRow('Paid Amount:', AppFormatters.money(sale.paid, currency: "INR")),
               if (sale.changeAmount > 0)
                 _receiptRow('Change Due :', AppFormatters.money(sale.changeAmount, currency: "INR")),

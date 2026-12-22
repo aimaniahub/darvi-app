@@ -1,12 +1,11 @@
-import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
-import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/supabase_client_provider.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/widgets/widgets.dart';
 
@@ -63,7 +62,6 @@ class _EmployeeAttendanceCalendarViewState
   Future<void> _loadMonth() async {
     setState(() => _loading = true);
     try {
-      final deps = AppScope.of(context);
       final empId = context.read<AppCubit>().state.session?.userId;
       if (empId == null) {
         if (mounted) {
@@ -75,22 +73,28 @@ class _EmployeeAttendanceCalendarViewState
         return;
       }
 
-      final prefix =
-          '${_focusedMonth.year}-${_focusedMonth.month.toString().padLeft(2, '0')}-%';
-      final rows = await deps.database.customSelect(
-        'SELECT attendance_date, status, check_in, check_out FROM attendances WHERE employee_id = ? AND attendance_date LIKE ?',
-        variables: [Variable.withInt(empId), Variable.withString(prefix)],
-        readsFrom: {},
-      ).get();
+      final monthStart = DateTime(_focusedMonth.year, _focusedMonth.month, 1);
+      final monthEnd = DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0);
+      final startStr = '${monthStart.year}-${monthStart.month.toString().padLeft(2, '0')}-01';
+      final endStr = '${monthEnd.year}-${monthEnd.month.toString().padLeft(2, '0')}-${monthEnd.day.toString().padLeft(2, '0')}';
+
+      final rows = await SupabaseClientProvider.client
+          .from('attendances')
+          .select('attendance_date, status, check_in, check_out')
+          .eq('employee_id', empId)
+          .gte('attendance_date', startStr)
+          .lte('attendance_date', endStr);
 
       final map = <String, _DayAttendanceRecord>{};
       for (final r in rows) {
-        final dateStr = r.data['attendance_date'] as String? ?? '';
+        final dateStr = r['attendance_date']?.toString() ?? '';
         if (dateStr.isEmpty) continue;
-        final status = r.data['status'] as String? ?? 'absent';
-        final rawIn = r.data['check_in'];
+        final status = r['status']?.toString() ?? 'absent';
+        final rawIn = r['check_in'];
         DateTime? checkIn;
-        if (rawIn is int && rawIn > 0) {
+        if (rawIn is String) {
+          checkIn = DateTime.tryParse(rawIn);
+        } else if (rawIn is int && rawIn > 0) {
           checkIn = DateTime.fromMillisecondsSinceEpoch(
               rawIn > 100000000000 ? rawIn : rawIn * 1000);
         }

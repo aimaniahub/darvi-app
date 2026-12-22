@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../core/services/realtime_sync_service.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 enum QuotationStatusFilter { all, draft, sent, accepted, rejected, converted }
@@ -65,7 +68,15 @@ class QuotationCubit extends Cubit<QuotationState> {
     required this.productRepository,
     required this.plotRepository,
     required this.accountRepository,
-  }) : super(const QuotationState());
+    RealtimeSyncService? syncService,
+  }) : super(const QuotationState()) {
+    _syncSub = syncService?.onTableChanged.listen((table) {
+      if (isClosed) return;
+      if (const {'manual_refresh', 'quotations', 'sales', 'plots'}.contains(table)) {
+        load();
+      }
+    });
+  }
 
   final QuotationRepository quotationRepository;
   final PartyRepository partyRepository;
@@ -73,6 +84,13 @@ class QuotationCubit extends Cubit<QuotationState> {
   final ProductRepository productRepository;
   final PlotRepository plotRepository;
   final AccountRepository accountRepository;
+  StreamSubscription<String>? _syncSub;
+
+  @override
+  Future<void> close() async {
+    await _syncSub?.cancel();
+    return super.close();
+  }
 
   Future<void> load() async {
     emit(state.copyWith(isLoading: true, errorMessage: () => null));

@@ -1,18 +1,16 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
-import '../../../../core/services/supabase_sync_service.dart';
+import '../../../../core/services/supabase_client_provider.dart';
 import '../../../../core/services/thermal_printer_service.dart';
 import '../../../../core/state/app_cubit.dart';
 import '../../../../core/utils/formatters.dart';
@@ -104,31 +102,25 @@ class _BilledInvoicesAnalyticsPageState
   DateTimeRange? _dateRange;
   _BillSortOption _sortOption = _BillSortOption.newest;
   final TextEditingController _searchCtrl = TextEditingController();
-  final SupabaseSyncService _syncService = SupabaseSyncService();
-  RealtimeChannel? _salesChannel;
   StreamSubscription<String>? _localSyncSub;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _salesChannel = _syncService.subscribeToTable(
-      table: 'sales',
-      onChange: (_) {
-        if (mounted) _load();
-      },
-    );
-    _localSyncSub = SupabaseSyncService.onTableChanged.listen((table) {
-      if (mounted && (table == 'sales' || table == 'all')) {
-        _load();
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _localSyncSub = AppScope.of(context).syncService.onTableChanged.listen((table) {
+        if (mounted && (table == 'sales' || table == 'sale_items' || table == 'incentive_claims' || table == 'manual_refresh')) {
+          _load();
+        }
+      });
     });
   }
 
   @override
   void dispose() {
     _localSyncSub?.cancel();
-    _syncService.unsubscribe(_salesChannel);
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -224,96 +216,104 @@ class _BilledInvoicesAnalyticsPageState
     });
     try {
       final deps = AppScope.of(context);
-      final db = deps.database;
+      final sb = SupabaseClientProvider.client;
       final appCubit = context.read<AppCubit>();
       final isAdmin = appCubit.currentRole == UserRole.admin ||
           appCubit.currentRole == UserRole.manager;
       final session = appCubit.state.session;
+      final workspaceId = session?.workspaceId ?? 1;
 
-      final employees = await deps.employeeRepository.getEmployees();
+      final employees = await deps.employeeRepository.getEmployees(workspaceId: workspaceId);
       final categories = await deps.productRepository.getCategories();
 
       final empMap = {for (final e in employees) e.id: e};
 
-      String saleWhere = '';
-      final saleVars = <Variable>[];
+      var salesQ = sb
+          .from('sales')
+          .select('*, customers(name)')
+          .eq('workspace_id', workspaceId);
       if (!isAdmin) {
         if (session?.userId != null) {
-          saleWhere = 'WHERE s.employee_id = ?';
-          saleVars.add(Variable.withInt(session!.userId!));
+          salesQ = salesQ.eq('employee_id', session!.userId!);
         } else if (session?.displayName != null &&
             session!.displayName!.trim().isNotEmpty) {
-          saleWhere = 'WHERE LOWER(COALESCE(s.cashier_name, \'\')) = ?';
-          saleVars.add(Variable.withString(session.displayName!.trim().toLowerCase()));
+          salesQ = salesQ.ilike('cashier_name', session.displayName!.trim());
         } else {
-          saleWhere = 'WHERE 1 = 0';
+          if (mounted) {
+            setState(() {
+              _employees = employees;
+              _categories = categories;
+              _allInvoices = const [];
+              _loading = false;
+            });
+          }
+          return;
         }
       }
 
-      final saleRows = await db.customSelect('''
-        SELECT s.*, COALESCE(c.name, 'Walk-in Customer') AS customer_name
-        FROM sales s
-        LEFT JOIN customers c ON c.id = s.customer_id
-        $saleWhere
-        ORDER BY s.created_at DESC, s.id DESC
-      ''', variables: saleVars, readsFrom: {}).get();
-
-      final itemRows = await db.customSelect('''
-        SELECT si.*, p.category_id, COALESCE(cat.name, 'Uncategorized') AS category_name
-        FROM sale_items si
-        LEFT JOIN products p ON p.id = si.product_id
-        LEFT JOIN categories cat ON cat.id = p.category_id
-      ''', readsFrom: {}).get();
-
-      final claimRows = await db.customSelect('''
-        SELECT sale_id, SUM(amount) AS total_incentive
-        FROM incentive_claims
-        WHERE sale_id IS NOT NULL AND status != 'rejected'
-        GROUP BY sale_id
-      ''', readsFrom: {}).get();
+      final saleRows = await salesQ.order('created_at', ascending: false).limit(500);
+      final saleIds = saleRows.map<int>((r) => (r['id'] as num).toInt()).toList();
 
       final itemsBySale = <int, List<_BilledItemEntry>>{};
-      for (final r in itemRows) {
-        final sId = r.data['sale_id'] as int? ?? 0;
-        itemsBySale.putIfAbsent(sId, () => []).add(
-              _BilledItemEntry(
-                productId: r.data['product_id'] as int? ?? 0,
-                productName: r.data['name_snapshot'] as String? ?? 'Item',
-                categoryId: r.data['category_id'] as int?,
-                categoryName: r.data['category_name'] as String? ?? 'Uncategorized',
-                qty: (r.data['qty'] as num? ?? 0).toInt(),
-                price: (r.data['price_snapshot'] as num? ?? 0.0).toDouble(),
-                lineTotal: (r.data['line_total'] as num? ?? 0.0).toDouble(),
-              ),
-            );
+      final incentiveBySale = <int, double>{};
+
+      if (saleIds.isNotEmpty) {
+        final itemRows = await sb
+            .from('sale_items')
+            .select('*, products(category_id, categories(name))')
+            .inFilter('sale_id', saleIds);
+
+        for (final r in itemRows) {
+          final sId = (r['sale_id'] as num?)?.toInt() ?? 0;
+          final prod = r['products'] is Map ? r['products'] as Map : null;
+          final cat = prod?['categories'] is Map ? prod!['categories'] as Map : null;
+          itemsBySale.putIfAbsent(sId, () => []).add(
+                _BilledItemEntry(
+                  productId: (r['product_id'] as num?)?.toInt() ?? 0,
+                  productName: r['name_snapshot']?.toString() ?? 'Item',
+                  categoryId: (prod?['category_id'] as num?)?.toInt(),
+                  categoryName: cat?['name']?.toString() ?? 'Uncategorized',
+                  qty: (r['qty'] as num? ?? 0).toInt(),
+                  price: (r['price_snapshot'] as num? ?? 0.0).toDouble(),
+                  lineTotal: (r['line_total'] as num? ?? 0.0).toDouble(),
+                ),
+              );
+        }
+
+        final claimRows = await sb
+            .from('incentive_claims')
+            .select('sale_id, amount')
+            .inFilter('sale_id', saleIds)
+            .neq('status', 'rejected');
+
+        for (final r in claimRows) {
+          final sId = (r['sale_id'] as num?)?.toInt() ?? 0;
+          final amt = (r['amount'] as num? ?? 0.0).toDouble();
+          incentiveBySale[sId] = (incentiveBySale[sId] ?? 0.0) + amt;
+        }
       }
 
-      final incentiveBySale = <int, double>{
-        for (final r in claimRows)
-          (r.data['sale_id'] as int? ?? 0):
-              (r.data['total_incentive'] as num? ?? 0.0).toDouble(),
-      };
-
       final invoices = saleRows.map((r) {
-        final saleId = r.data['id'] as int? ?? 0;
-        final empId = r.data['employee_id'] as int?;
+        final saleId = (r['id'] as num?)?.toInt() ?? 0;
+        final empId = (r['employee_id'] as num?)?.toInt();
         final emp = empId != null ? empMap[empId] : null;
-        final cashier = r.data['cashier_name'] as String?;
+        final cashier = r['cashier_name']?.toString();
+        final cust = r['customers'] is Map ? r['customers'] as Map : null;
         final nurseryName = emp?.name ??
             (cashier != null && cashier.trim().isNotEmpty
                 ? cashier
                 : 'Store Counter');
         return _BilledInvoiceEntry(
           saleId: saleId,
-          invoiceNo: r.data['invoice_no'] as String? ?? '#$saleId',
-          createdAt: _parseDt(r.data['created_at']),
-          total: (r.data['total'] as num? ?? 0.0).toDouble(),
-          subtotal: (r.data['subtotal'] as num? ?? 0.0).toDouble(),
-          discountTotal: (r.data['discount_total'] as num? ?? 0.0).toDouble(),
-          taxTotal: (r.data['tax_total'] as num? ?? 0.0).toDouble(),
-          paymentMethod: r.data['payment_method'] as String? ?? 'cash',
-          status: r.data['status'] as String? ?? 'completed',
-          customerName: r.data['customer_name'] as String? ?? 'Walk-in Customer',
+          invoiceNo: r['invoice_no']?.toString() ?? '#$saleId',
+          createdAt: _parseDt(r['created_at']),
+          total: (r['total'] as num? ?? 0.0).toDouble(),
+          subtotal: (r['subtotal'] as num? ?? 0.0).toDouble(),
+          discountTotal: (r['discount_total'] as num? ?? 0.0).toDouble(),
+          taxTotal: (r['tax_total'] as num? ?? 0.0).toDouble(),
+          paymentMethod: r['payment_method']?.toString() ?? 'cash',
+          status: r['status']?.toString() ?? 'completed',
+          customerName: cust?['name']?.toString() ?? r['customer_name']?.toString() ?? 'Walk-in Customer',
           employeeId: empId,
           nurseryName: nurseryName,
           incentiveTotal: incentiveBySale[saleId] ?? 0.0,

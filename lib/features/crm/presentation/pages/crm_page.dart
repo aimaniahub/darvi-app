@@ -7,7 +7,7 @@ import '../../../../app/app_scope.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money_calculator.dart';
 import '../../../../core/widgets/widgets.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../cubit/crm_cubit.dart';
 import '../widgets/lead_detail_sheet.dart';
 import '../widgets/lead_editor_dialog.dart';
@@ -24,6 +24,7 @@ class CrmPage extends StatelessWidget {
         crmRepository: deps.crmRepository,
         employeeRepository: deps.employeeRepository,
         plotRepository: deps.plotRepository,
+        syncService: deps.syncService,
       )..load(),
       child: const _CrmView(),
     );

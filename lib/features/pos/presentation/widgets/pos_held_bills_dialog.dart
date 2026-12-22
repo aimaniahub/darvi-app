@@ -16,10 +16,10 @@ class PosHeldBillsDialog extends StatelessWidget {
         final bills = state.heldBills;
 
         return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
           shape: RoundedRectangleBorder(borderRadius: AppRadii.lg),
           child: Container(
-            width: 500,
-            constraints: const BoxConstraints(maxHeight: 550),
+            constraints: const BoxConstraints(maxWidth: 500, maxHeight: 550),
             padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               mainAxisSize: MainAxisSize.min,

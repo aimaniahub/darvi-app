@@ -23,7 +23,7 @@ import '../../features/reports/presentation/pages/reports_page.dart';
 import '../../features/requests/presentation/pages/employee_payouts_page.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/shell/presentation/pages/app_shell_page.dart';
-import '../../data/local/db/app_database.dart';
+import '../../domain/entities/vikshha_entities.dart';
 import '../app_dependencies.dart';
 
 class AppRouter {

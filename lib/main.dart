@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app/app.dart';
-import 'core/services/supabase_sync_service.dart';
+import 'core/services/supabase_client_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +13,6 @@ Future<void> main() async {
       statusBarBrightness: Brightness.light,
     ),
   );
-  await SupabaseSyncService.initializeIfConfigured();
+  await SupabaseClientProvider.initialize();
   runApp(const DarviAppBootstrap());
 }

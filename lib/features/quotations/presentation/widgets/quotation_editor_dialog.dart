@@ -3,7 +3,7 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money_calculator.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 
 class QuotationEditorDialog extends StatefulWidget {
   const QuotationEditorDialog({

@@ -51,7 +51,7 @@ class WhatsAppShareService {
             children: [
               Icon(TablerIcons.brandWhatsapp, color: Color(0xFF1B5E20)),
               SizedBox(width: 8),
-              Expanded(child: Text('Share A4 Receipt to Customer')),
+              Expanded(child: Text('A4 PDF to Customer WhatsApp')),
             ],
           ),
           content: SingleChildScrollView(
@@ -67,7 +67,7 @@ class WhatsAppShareService {
                     border: Border.all(color: const Color(0xFFA5D6A7)),
                   ),
                   child: Text(
-                    'Enter the customer WhatsApp number to auto-open their chat with the full receipt (${saleDetail.sale.invoiceNo}), or use Share PDF to attach the A4 PDF.',
+                    'Enter the customer WhatsApp number to attach and send the A4 PDF invoice (${saleDetail.sale.invoiceNo}) directly to their chat.',
                     style: const TextStyle(fontSize: 12, color: Color(0xFF1B5E20)),
                   ),
                 ),
@@ -100,18 +100,36 @@ class WhatsAppShareService {
               onPressed: sending ? null : () => Navigator.pop(dialogCtx),
               child: const Text('Cancel'),
             ),
-            OutlinedButton.icon(
-              icon: const Icon(TablerIcons.fileTypePdf, size: 17),
-              label: const Text('Share PDF'),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
+              icon: sending
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(TablerIcons.brandWhatsapp, size: 18),
+              label: Text(sending ? 'Generating PDF...' : 'Send A4 PDF on WhatsApp'),
               onPressed: sending
                   ? null
                   : () async {
+                      final custPhone = phoneCtrl.text.trim();
+                      final digitsOnly = custPhone.replaceAll(RegExp(r'[^0-9]'), '');
+                      if (digitsOnly.length < 10) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Enter a valid 10-digit WhatsApp number to send A4 PDF.'),
+                            ),
+                          );
+                        }
+                        return;
+                      }
                       setDlgState(() => sending = true);
                       try {
                         final custName = nameCtrl.text.trim().isEmpty
                             ? 'Walk-in Customer'
                             : nameCtrl.text.trim();
-                        final custPhone = phoneCtrl.text.trim();
 
                         final pdfFile = await deps.receiptPdfService.generateA4CustomerReceiptFile(
                           sale: saleDetail.sale,
@@ -146,6 +164,7 @@ class WhatsAppShareService {
                                   {
                                     'filePath': pdfFile.path,
                                     'text': summary,
+                                    'phone': custPhone,
                                   },
                                 ) ??
                                 false;
@@ -165,94 +184,7 @@ class WhatsAppShareService {
                         setDlgState(() => sending = false);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Failed to share PDF: $e')),
-                          );
-                        }
-                      }
-                    },
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
-              icon: sending
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(TablerIcons.brandWhatsapp, size: 18),
-              label: Text(sending ? 'Opening...' : 'Send on WhatsApp'),
-              onPressed: sending
-                  ? null
-                  : () async {
-                      final custPhone = phoneCtrl.text.trim();
-                      final digitsOnly = custPhone.replaceAll(RegExp(r'[^0-9]'), '');
-                      if (digitsOnly.length < 10) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Enter a valid 10-digit WhatsApp number to open chat automatically.'),
-                            ),
-                          );
-                        }
-                        return;
-                      }
-                      setDlgState(() => sending = true);
-                      try {
-                        final custName = nameCtrl.text.trim().isEmpty
-                            ? 'Walk-in Customer'
-                            : nameCtrl.text.trim();
-                        final summary = _buildShortReceiptSummary(
-                          saleDetail: saleDetail,
-                          storeName: profile.businessName,
-                          storePhone: profile.phone,
-                          customerName: custName,
-                          currency: appState.settings.currency,
-                        );
-
-                        bool openedChat = false;
-                        if (Platform.isAndroid) {
-                          try {
-                            openedChat = await _channel.invokeMethod<bool>(
-                                  'openWhatsAppChat',
-                                  {
-                                    'phone': custPhone,
-                                    'text': summary,
-                                  },
-                                ) ??
-                                false;
-                          } catch (_) {}
-                        }
-
-                        if (!openedChat) {
-                          final pdfFile = await deps.receiptPdfService.generateA4CustomerReceiptFile(
-                            sale: saleDetail.sale,
-                            items: saleDetail.items,
-                            storeName: profile.businessName,
-                            slogan: profile.businessSlogan,
-                            address: profile.address,
-                            phone: profile.phone,
-                            email: profile.email,
-                            gstin: profile.gstin,
-                            footer: profile.invoiceFooter,
-                            currency: appState.settings.currency,
-                            logoPath: profile.logoPath,
-                            customerName: custName,
-                            customerPhone: custPhone,
-                            cashierName: appState.session?.displayName ?? 'Nursery Staff',
-                          );
-                          await Share.shareXFiles(
-                            [XFile(pdfFile.path)],
-                            text: summary,
-                            subject: 'Receipt ${saleDetail.sale.invoiceNo} - ${profile.businessName}',
-                          );
-                        }
-
-                        if (dialogCtx.mounted) Navigator.pop(dialogCtx);
-                      } catch (e) {
-                        setDlgState(() => sending = false);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Failed to open WhatsApp: $e')),
+                            SnackBar(content: Text('Failed to share A4 PDF: $e')),
                           );
                         }
                       }

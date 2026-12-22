@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import '../../domain/entities/app_entities.dart';
+import '../models/app_models.dart';
 
 /// Clean, robust ESC/POS thermal command generator supporting both 58mm (32 cols)
 /// and 80mm (48 cols) roll paper.
@@ -195,7 +196,7 @@ class EscPosGenerator {
         b.addAll(textLine(line));
       }
     }
-    b.addAll(textLine('Pay Mode: ${sale.paymentMethod.name.toUpperCase()}'));
+    b.addAll(textLine('Pay Mode: ${sale.paymentMethod.displayName.toUpperCase()}'));
 
     // 4. Line Items Table
     b.addAll(doubleDivider(width));

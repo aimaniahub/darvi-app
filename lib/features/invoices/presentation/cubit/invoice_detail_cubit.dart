@@ -113,7 +113,7 @@ class InvoiceDetailCubit extends Cubit<InvoiceDetailState> {
     final item = detail.items.where((x) => x.id == saleItemId).firstOrNull;
     if (item == null) return;
 
-    final bounded = qty.clamp(0, item.qty.abs()).toInt();
+    final bounded = qty.clamp(0, (item.qty - item.returnedQty).abs()).toInt();
     final map = Map<int, int>.from(state.returnQtyByItemId)..[saleItemId] = bounded;
     emit(state.copyWith(returnQtyByItemId: map, clearError: true, clearReturnInvoice: true));
   }

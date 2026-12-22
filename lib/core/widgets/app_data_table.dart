@@ -90,7 +90,7 @@ class AppDataTable<T> extends StatelessWidget {
                 sortAscending: sortAscending,
                 headingRowHeight: 44,
                 dataRowMinHeight: 52,
-                dataRowMaxHeight: 60,
+                dataRowMaxHeight: double.infinity,
                 horizontalMargin: 16,
                 columnSpacing: 24,
                 headingRowColor: const WidgetStatePropertyAll<Color>(AppColors.surfaceElevated),

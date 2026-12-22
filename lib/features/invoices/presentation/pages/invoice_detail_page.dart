@@ -191,7 +191,7 @@ class _InvoiceDetailView extends StatelessWidget {
             body: DarviEmptyState(
               icon: DarviIcons.billing,
               title: 'Invoice Not Found',
-              subtitle: state.error ?? 'The requested transaction could not be located in local database.',
+              subtitle: state.error ?? 'The requested transaction could not be located in Supabase.',
               actionLabel: 'Back to Reports',
               onAction: () => context.pop(),
             ),
@@ -277,7 +277,7 @@ class _InvoiceDetailView extends StatelessWidget {
                         final canReturnThis = isAdmin &&
                             (sale.status == SaleStatus.completed || sale.status == SaleStatus.partiallyReturned);
                         final returnQty = state.returnQtyByItemId[item.id] ?? 0;
-                        final maxQty = item.qty.abs();
+                        final maxQty = (item.qty - item.returnedQty).abs();
 
                         return Container(
                           margin: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -299,7 +299,7 @@ class _InvoiceDetailView extends StatelessWidget {
                                     ),
                                   ),
                                   DarviStatusBadge(
-                                    label: 'x${item.qty} • ${AppFormatters.money(item.lineTotal)}',
+                                    label: 'x${item.qty} • Returned ${item.returnedQty} • ${AppFormatters.money(item.lineTotal)}',
                                     type: DarviBadgeType.info,
                                   ),
                                 ],
@@ -369,37 +369,9 @@ class _InvoiceDetailView extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
 
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(DarviIcons.billing, size: 18),
-                      label: const Text('View Receipt'),
-                      onPressed: () => _showReceiptPreviewDialog(context, detail),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(DarviIcons.printer, size: 18),
-                      label: const Text('Print / PDF'),
-                      onPressed: () => _shareReceiptPdf(context, detail),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
-                  icon: const Icon(DarviIcons.share, size: 18),
-                  label: const Text('Share Receipt to Customer (WhatsApp A4)'),
-                  onPressed: () => WhatsAppShareService.showShareCustomerReceiptDialog(
-                    context,
-                    saleDetail: detail,
-                  ),
-                ),
+              _BillHistoryPrintPanel(
+                detail: detail,
+                onViewReceipt: () => _showReceiptPreviewDialog(context, detail),
               ),
               const SizedBox(height: AppSpacing.md),
 
@@ -448,6 +420,222 @@ class _InvoiceDetailView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _BillHistoryPrintPanel extends StatefulWidget {
+  const _BillHistoryPrintPanel({
+    required this.detail,
+    required this.onViewReceipt,
+  });
+
+  final SaleDetailView detail;
+  final VoidCallback onViewReceipt;
+
+  @override
+  State<_BillHistoryPrintPanel> createState() => _BillHistoryPrintPanelState();
+}
+
+class _BillHistoryPrintPanelState extends State<_BillHistoryPrintPanel> {
+  List<BluetoothDeviceInfo> _seznikPrinters = [];
+  bool _scanning = false;
+  bool _printing = false;
+  bool _isConnected = false;
+  String? _connectedName;
+  String? _connectedAddress;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scanSeznikPrinters());
+  }
+
+  Future<void> _scanSeznikPrinters() async {
+    if (!mounted) return;
+    final printer = AppScope.of(context).receiptPdfService.thermalPrinterService;
+    setState(() {
+      _scanning = true;
+      _isConnected = printer.status == BluetoothPrinterStatus.connected;
+      _connectedAddress = printer.connectedAddress;
+    });
+    try {
+      final all = await printer.getPairedDevices();
+      final filtered = all.where((d) {
+        final lower = d.name.toLowerCase();
+        return lower.contains('seznik') || lower.contains('sseznik');
+      }).toList();
+      if (!mounted) return;
+      setState(() {
+        _seznikPrinters = filtered;
+        _scanning = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  Future<void> _connect(BluetoothDeviceInfo dev) async {
+    final printer = AppScope.of(context).receiptPdfService.thermalPrinterService;
+    final ok = await printer.connect(dev.address);
+    if (!mounted) return;
+    setState(() {
+      _isConnected = ok;
+      _connectedName = ok ? dev.name : null;
+      _connectedAddress = ok ? dev.address : null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok ? 'Connected to ${dev.name}' : (printer.errorMessage ?? 'Failed to connect')),
+      ),
+    );
+  }
+
+  Future<void> _print58mm() async {
+    setState(() => _printing = true);
+    try {
+      final deps = AppScope.of(context);
+      final profile = await deps.settingsRepository.getBusinessProfile();
+      final ok = await deps.receiptPdfService.printThermalReceipt(
+        sale: widget.detail.sale,
+        items: widget.detail.items,
+        businessName: profile.businessName,
+        gstin: profile.gstin,
+        address: profile.address,
+        phone: profile.phone,
+        receiptSlogan: profile.businessSlogan,
+        receiptTerms: profile.invoiceFooter,
+        logoPath: profile.logoPath,
+        paperWidth: ReceiptPaperWidth.mm58,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? '58mm receipt ${widget.detail.sale.invoiceNo} printed!'
+                : 'Connect a Seznik Bluetooth printer above to print.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Print error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DarviContentCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(DarviIcons.printer, color: Color(0xFF135D44), size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Seznik 58mm Print & WhatsApp',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ),
+              IconButton(
+                icon: _scanning
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(DarviIcons.refresh, size: 18),
+                tooltip: 'Scan Seznik Printers',
+                onPressed: _scanning ? null : _scanSeznikPrinters,
+              ),
+            ],
+          ),
+          const Divider(height: 16),
+          if (_seznikPrinters.isNotEmpty) ...[
+            ..._seznikPrinters.map((dev) {
+              final isCurrent = _isConnected && _connectedAddress == dev.address;
+              return ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  isCurrent ? DarviIcons.checkCircle : Icons.bluetooth,
+                  size: 18,
+                  color: isCurrent ? Colors.green : const Color(0xFF135D44),
+                ),
+                title: Text(dev.name, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                subtitle: Text(dev.address, style: const TextStyle(fontSize: 10.5)),
+                trailing: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isCurrent ? Colors.green : const Color(0xFF135D44),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    minimumSize: const Size(0, 30),
+                  ),
+                  onPressed: () => _connect(dev),
+                  child: Text(isCurrent ? 'Connected' : 'Connect', style: const TextStyle(fontSize: 11)),
+                ),
+              );
+            }),
+            const SizedBox(height: 8),
+          ] else ...[
+            Text(
+              _isConnected
+                  ? 'Connected: ${_connectedName ?? _connectedAddress ?? "Seznik Printer"}'
+                  : 'Turn on Bluetooth & pair Seznik printer, then tap refresh.',
+              style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+            ),
+            const SizedBox(height: 8),
+          ],
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF135D44),
+                minimumSize: const Size(0, 46),
+              ),
+              icon: _printing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(DarviIcons.printer, size: 18),
+              label: Text(_printing ? 'Printing...' : 'Print 58mm Thermal Receipt'),
+              onPressed: _printing ? null : _print58mm,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF1B5E20),
+                minimumSize: const Size(0, 46),
+              ),
+              icon: const Icon(DarviIcons.share, size: 18),
+              label: const Text('Share A4 PDF to Customer (WhatsApp)'),
+              onPressed: () => WhatsAppShareService.showShareCustomerReceiptDialog(
+                context,
+                saleDetail: widget.detail,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(DarviIcons.billing, size: 18),
+              label: const Text('View 58mm Receipt Preview'),
+              onPressed: widget.onViewReceipt,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

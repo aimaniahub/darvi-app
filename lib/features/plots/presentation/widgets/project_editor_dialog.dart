@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 
 class ProjectEditorDialog extends StatefulWidget {
   const ProjectEditorDialog({super.key, this.project});
@@ -65,8 +65,8 @@ class _ProjectEditorDialogState extends State<ProjectEditorDialog> {
           Text(isEdit ? 'Edit Property / Project' : 'New Property / Project'),
         ],
       ),
-      content: SizedBox(
-        width: 520,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(

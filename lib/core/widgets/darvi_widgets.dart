@@ -473,7 +473,8 @@ class DarviStatCard extends StatelessWidget {
   }
 }
 
-/// 2x2 Metric Grid container optimized for mobile screens.
+/// Responsive Metric Grid container that adapts from 2 columns on mobile
+/// to 3 on tablet and 4 on desktop without fixed aspect-ratio overflow.
 class DarviMetricGrid extends StatelessWidget {
   const DarviMetricGrid({
     super.key,
@@ -486,10 +487,43 @@ class DarviMetricGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DarviResponsiveGrid(
-      maxColumnsMobile: 2,
-      childAspectRatio: childAspectRatio,
-      children: cards,
+    if (cards.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final int cols = w < 600
+            ? 2
+            : w < 960
+                ? 3
+                : 4;
+        final clampedCols = cols.clamp(1, cards.length);
+        final rows = <List<DarviStatCard>>[];
+        for (var i = 0; i < cards.length; i += clampedCols) {
+          rows.add(cards.sublist(i, (i + clampedCols).clamp(0, cards.length)));
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var r = 0; r < rows.length; r++) ...[
+              if (r > 0) const SizedBox(height: AppSpacing.sm),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < clampedCols; i++) ...[
+                      if (i > 0) const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: i < rows[r].length ? rows[r][i] : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

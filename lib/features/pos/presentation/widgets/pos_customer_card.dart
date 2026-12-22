@@ -156,8 +156,8 @@ class PosCustomerCard extends StatelessWidget {
             Text('Quick Register Customer'),
           ],
         ),
-        content: SizedBox(
-          width: 420,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

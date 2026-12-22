@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 import '../../../../domain/repositories/repositories.dart';
 
 class DeliveryDetailSheet extends StatelessWidget {

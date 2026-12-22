@@ -75,12 +75,15 @@ void main() {
       expect(find.text('Deliveries & Logistics'), findsOneWidget);
       expect(find.text('Quotations'), findsOneWidget);
 
-      expect(find.text('CATALOG & INVENTORY'), findsOneWidget);
-      expect(find.text('Products Catalog'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -250));
+      await tester.pumpAndSettle();
+
+      expect(find.text('PLANT CATALOG & INVENTORY'), findsOneWidget);
+      expect(find.text('Plant & Nursery Catalog'), findsOneWidget);
       expect(find.text('Stock & Inventory Central'), findsOneWidget);
       expect(find.text('Purchases & Inward Stock'), findsOneWidget);
 
-      expect(find.text('FINANCIALS & HR'), findsOneWidget);
+      expect(find.text('PARTIES, HR & FINANCIALS'), findsOneWidget);
       expect(find.text('Accounts & Ledger'), findsOneWidget);
       expect(find.text('Customers & Suppliers'), findsOneWidget);
       expect(find.text('Employees, Attendance & Payroll'), findsOneWidget);

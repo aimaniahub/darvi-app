@@ -4,10 +4,11 @@ import 'package:tabler_icons_plus/tabler_icons_plus.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/models/app_models.dart';
-import '../../../../core/services/thermal_printer_service.dart';
+import '../../../../core/services/payu_payment_service.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../cubit/pos_cubit.dart';
+import 'payu_qr_payment_dialog.dart';
 
 class PosCheckoutReviewView extends StatefulWidget {
   const PosCheckoutReviewView({super.key});
@@ -29,6 +30,7 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
   PaymentMethod _splitMethod = PaymentMethod.cash;
   final TextEditingController _splitAmountCtrl = TextEditingController();
   int? _splitAccountId;
+  final PayuPaymentService _payuService = PayuPaymentService();
 
   @override
   void initState() {
@@ -118,7 +120,7 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                                   ),
                                 ),
                                 const SizedBox(width: AppSpacing.md),
-                                // RIGHT COLUMN: Customer Details, Payment & Settlement & Printing
+                                // RIGHT COLUMN: Customer Details & Payment Gateway Selection
                                 Expanded(
                                   flex: 4,
                                   child: Column(
@@ -126,8 +128,6 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                                       _buildCustomerDetailsCard(context, cubit, state),
                                       const SizedBox(height: AppSpacing.md),
                                       _buildPaymentCard(context, cubit, state),
-                                      const SizedBox(height: AppSpacing.md),
-                                      _buildPrintOptionsCard(context, cubit, state),
                                     ],
                                   ),
                                 ),
@@ -142,8 +142,6 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
                                 _buildFinancialBreakdownCard(state),
                                 const SizedBox(height: AppSpacing.md),
                                 _buildPaymentCard(context, cubit, state),
-                                const SizedBox(height: AppSpacing.md),
-                                _buildPrintOptionsCard(context, cubit, state),
                               ],
                             ),
                     ),
@@ -492,15 +490,15 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
             ),
             const Divider(height: 20),
 
-            // Payment Mode Selector Tabs
+            // Payment Mode Selector Tabs (Flipkart / Amazon style)
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
+                _paymentChip(cubit, state, PaymentMethod.upi, 'UPI Dynamic QR', TablerIcons.qrcode),
+                _paymentChip(cubit, state, PaymentMethod.card, 'PayU Online (Card/NB)', TablerIcons.creditCard),
                 _paymentChip(cubit, state, PaymentMethod.cash, 'Cash', TablerIcons.cash),
-                _paymentChip(cubit, state, PaymentMethod.upi, 'UPI', TablerIcons.qrcode),
                 _paymentChip(cubit, state, PaymentMethod.bankTransfer, 'Bank Transfer', TablerIcons.buildingBank),
-                _paymentChip(cubit, state, PaymentMethod.card, 'Card', TablerIcons.creditCard),
                 _paymentChip(cubit, state, PaymentMethod.split, 'Split Payment', TablerIcons.gitFork),
                 _paymentChip(cubit, state, PaymentMethod.credit, 'Credit (Pay Later)', TablerIcons.clock),
               ],
@@ -559,10 +557,76 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
               ),
             ],
 
-            // Mode 2: UPI, Bank, Card
-            if (state.paymentMethod == PaymentMethod.upi ||
-                state.paymentMethod == PaymentMethod.bankTransfer ||
-                state.paymentMethod == PaymentMethod.card) ...[
+            // Mode 2A: UPI Dynamic QR (PayU)
+            if (state.paymentMethod == PaymentMethod.upi) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF135D44).withValues(alpha: 0.06),
+                  borderRadius: AppRadii.sm,
+                  border: Border.all(color: const Color(0xFF135D44).withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(TablerIcons.qrcode, color: Color(0xFF135D44), size: 28),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Dynamic UPI QR Payment',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF135D44)),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Generates an exact-amount QR (${AppFormatters.money(state.total, currency: "INR")}) for the customer to scan. Receipt printing unlocks once payment is confirmed.',
+                            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade800),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // Mode 2B: PayU CheckoutPro (Card / NetBanking / Wallets / UPI)
+            if (state.paymentMethod == PaymentMethod.card) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.indigo.shade50,
+                  borderRadius: AppRadii.sm,
+                  border: Border.all(color: Colors.indigo.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(TablerIcons.creditCard, color: Colors.indigo.shade700, size: 28),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'PayU CheckoutPro Gateway',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.indigo.shade900),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Accept Credit/Debit Cards, NetBanking, Wallets & UPI on this device. Receipt printing unlocks after payment succeeds.',
+                            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade800),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // Mode 2C: Direct Bank Transfer
+            if (state.paymentMethod == PaymentMethod.bankTransfer) ...[
               if (state.accounts.isNotEmpty) ...[
                 DropdownButtonFormField<int?>(
                   value: state.selectedPaymentAccountId,
@@ -804,127 +868,30 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
     );
   }
 
-  Widget _buildPrintOptionsCard(BuildContext context, PosCubit cubit, PosState state) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadii.md,
-        side: BorderSide(color: Colors.grey.shade300),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(TablerIcons.printer, color: Color(0xFF135D44), size: 20),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    '58mm Thermal Print (Seznik)',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryContainer,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    '58mm',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 20),
-
-            DarviPrinterStatusCard(
-              printerName: state.connectedPrinterName ?? 'SSEZNIK2POS (58mm)',
-              isConnected: state.isPrinterConnected,
-              onTestPrint: state.isPrinterConnected ? () => cubit.printDiagnosticTicket() : null,
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                icon: const Icon(DarviIcons.refresh, size: 15),
-                label: const Text('Scan Seznik Bluetooth Printers', style: TextStyle(fontSize: 12)),
-                onPressed: () {
-                  cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
-                  cubit.setPaperWidth(ReceiptPaperWidth.mm58);
-                  cubit.refreshPrinters();
-                },
-              ),
-            ),
-            if (state.pairedPrinters.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: state.pairedPrinters.map((dev) {
-                  final isCurrent = state.connectedPrinterAddress == dev.address && state.isPrinterConnected;
-                  return ActionChip(
-                    avatar: Icon(
-                      isCurrent ? DarviIcons.checkCircle : DarviIcons.printer,
-                      size: 16,
-                      color: isCurrent ? AppColors.success : AppColors.primary,
-                    ),
-                    label: Text('${dev.name} (${dev.address})', style: const TextStyle(fontSize: 11.5)),
-                    onPressed: () {
-                      cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
-                      cubit.setPaperWidth(ReceiptPaperWidth.mm58);
-                      cubit.connectPrinter(dev);
-                    },
-                  );
-                }).toList(),
-              ),
-            ],
-
-            const SizedBox(height: AppSpacing.md),
-
-            // Direct 1-Click Print 58mm Receipt Button
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF135D44),
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 44),
-                shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
-              ),
-              icon: const Icon(TablerIcons.printer, size: 18),
-              label: const Text(
-                'Print 58mm Receipt',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              onPressed: state.receiptProcessing
-                  ? null
-                  : () {
-                      cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
-                      cubit.setPaperWidth(ReceiptPaperWidth.mm58);
-                      cubit.printReceiptSmooth();
-                    },
-            ),
-
-            if (state.receiptProcessing) ...[
-              const SizedBox(height: AppSpacing.sm),
-              const LinearProgressIndicator(),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildBottomCheckoutDock(BuildContext context, PosCubit cubit, PosState state) {
+    final isUpiQr = state.paymentMethod == PaymentMethod.upi;
+    final isPayuOnline = state.paymentMethod == PaymentMethod.card;
+    final isCash = state.paymentMethod == PaymentMethod.cash;
+
+    final String buttonLabel;
+    final IconData buttonIcon;
+    if (state.isCheckingOut) {
+      buttonLabel = 'Processing...';
+      buttonIcon = TablerIcons.loader;
+    } else if (isUpiQr) {
+      buttonLabel = 'Generate UPI QR';
+      buttonIcon = TablerIcons.qrcode;
+    } else if (isPayuOnline) {
+      buttonLabel = 'Pay via PayU';
+      buttonIcon = TablerIcons.creditCard;
+    } else if (isCash) {
+      buttonLabel = 'Collect Cash & Print';
+      buttonIcon = TablerIcons.printer;
+    } else {
+      buttonLabel = 'Complete Sale & Print';
+      buttonIcon = TablerIcons.circleCheck;
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
       decoration: BoxDecoration(
@@ -944,14 +911,13 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Order details summary on the left (never wraps vertically)
             Flexible(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${state.totalQuantityCount} Items • ${state.cart.length} Products',
+                    '${state.totalQuantityCount} Items • ${state.paymentMethod.displayName}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
@@ -970,65 +936,120 @@ class _PosCheckoutReviewViewState extends State<PosCheckoutReviewView> {
               ),
             ),
             const SizedBox(width: 8),
-            // Actions on the right: Print & Complete Sale
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF135D44),
-                    side: const BorderSide(color: Color(0xFF135D44)),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
-                  ),
-                  icon: const Icon(TablerIcons.printer, size: 16),
-                  label: const Text('Print', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  onPressed: state.receiptProcessing || state.cart.isEmpty
-                      ? null
-                      : () => cubit.printReceiptSmooth(),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF135D44),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
-                  ),
-                  icon: state.isCheckingOut
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Icon(TablerIcons.circleCheck, size: 16),
-                  label: Text(
-                    state.isCheckingOut ? 'Processing...' : 'Complete Sale',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
-                  onPressed: state.isCheckingOut || state.cart.isEmpty
-                      ? null
-                      : () async {
-                          if (!(_customerFormKey.currentState?.validate() ?? false)) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Please enter Customer Name and Mobile Number.'),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
-                            return;
-                          }
-                          cubit.setCustomerNameInput(_custNameCtrl.text.trim());
-                          cubit.setCustomerPhoneInput(_custPhoneCtrl.text.trim());
-                          cubit.setCustomerAddressInput(_custAddressCtrl.text.trim());
-                          await cubit.checkout();
-                        },
-                ),
-              ],
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF135D44),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: AppRadii.md),
+              ),
+              icon: state.isCheckingOut
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Icon(buttonIcon, size: 17),
+              label: Text(
+                buttonLabel,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+              ),
+              onPressed: state.isCheckingOut || state.cart.isEmpty
+                  ? null
+                  : () => _handleProceedCheckout(context, cubit, state),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _handleProceedCheckout(BuildContext context, PosCubit cubit, PosState state) async {
+    if (!(_customerFormKey.currentState?.validate() ?? false)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter Customer Name and Mobile Number.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final custName = _custNameCtrl.text.trim();
+    final custPhone = _custPhoneCtrl.text.trim();
+    final custAddress = _custAddressCtrl.text.trim();
+    cubit.setCustomerNameInput(custName);
+    cubit.setCustomerPhoneInput(custPhone);
+    cubit.setCustomerAddressInput(custAddress);
+
+    if (state.paymentMethod == PaymentMethod.upi) {
+      await _showDynamicQrDialog(context, cubit, state, custName, custPhone);
+    } else if (state.paymentMethod == PaymentMethod.card) {
+      await _launchPayuCheckoutPro(context, cubit, state, custName, custPhone);
+    } else {
+      await cubit.checkout();
+    }
+  }
+
+  Future<void> _showDynamicQrDialog(
+    BuildContext context,
+    PosCubit cubit,
+    PosState state,
+    String custName,
+    String custPhone,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => PayuQrPaymentDialog(
+        payuService: _payuService,
+        amount: state.total,
+        customerName: custName,
+        customerPhone: custPhone,
+        productInfo: 'POS Order (${state.totalQuantityCount} items)',
+        onPaymentConfirmed: (result) {
+          cubit.completeGatewayCheckout(
+            method: PaymentMethod.upi,
+            transactionRef: result.mihpayid ?? result.txnid,
+          );
+        },
+        onSwitchToCheckoutPro: () => _launchPayuCheckoutPro(context, cubit, state, custName, custPhone),
+      ),
+    );
+  }
+
+  Future<void> _launchPayuCheckoutPro(
+    BuildContext context,
+    PosCubit cubit,
+    PosState state,
+    String custName,
+    String custPhone,
+  ) async {
+    final txnid = PayuPaymentService.generateTxnId();
+    await _payuService.openCheckoutPro(
+      txnid: txnid,
+      amount: state.total,
+      productInfo: 'POS Order (${state.totalQuantityCount} items)',
+      customerName: custName,
+      customerPhone: custPhone,
+      onSuccess: (result) {
+        cubit.completeGatewayCheckout(
+          method: PaymentMethod.card,
+          transactionRef: result.mihpayid ?? result.txnid,
+        );
+      },
+      onFailure: (err) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err), backgroundColor: Colors.red),
+        );
+      },
+      onCancel: () {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Payment cancelled. Choose another payment method.')),
+        );
+      },
     );
   }
 }

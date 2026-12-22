@@ -1072,8 +1072,8 @@ class _PurchasesViewState extends State<_PurchasesView> {
           builder: (dialogCtx, setDialogState) {
             return AlertDialog(
               title: Text('Pay Supplier • ${bill['supplier_name']}'),
-              content: SizedBox(
-                width: 380,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 380),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1204,8 +1204,8 @@ class _PurchasesViewState extends State<_PurchasesView> {
 
             return AlertDialog(
               title: Text('Purchase Return / Debit Note • Bill #${detail['invoice_number']}'),
-              content: SizedBox(
-                width: 480,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1398,8 +1398,8 @@ class _PurchasesViewState extends State<_PurchasesView> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Purchase Analytics & GST Summary'),
-        content: SizedBox(
-          width: 550,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 550),
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2029,8 +2029,8 @@ class _PurchasesViewState extends State<_PurchasesView> {
       context: context,
       builder: (diagCtx) => AlertDialog(
         title: const Text('Add New Supplier'),
-        content: SizedBox(
-          width: 360,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2098,8 +2098,8 @@ class _PurchasesViewState extends State<_PurchasesView> {
       context: context,
       builder: (diagCtx) => AlertDialog(
         title: Text('Edit Invoice #${detail['invoice_number']}'),
-        content: SizedBox(
-          width: 380,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

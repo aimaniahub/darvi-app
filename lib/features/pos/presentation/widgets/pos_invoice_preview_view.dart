@@ -191,33 +191,33 @@ class PosInvoicePreviewView extends StatelessWidget {
             ),
             const Divider(height: 20),
 
-            // Print Mode Selection
+            // Print Mode Selection (Clenter App & Bluetooth Direct on one line)
             const Text(
               'Connection & Print Transport:',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
+            Row(
               children: [
-                ChoiceChip(
-                  avatar: const Icon(TablerIcons.deviceLaptop, size: 16),
-                  label: const Text('Clenter App'),
-                  selected: state.printTransportMode == PrintTransportMode.clenterClient,
-                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.clenterClient),
+                Expanded(
+                  child: ChoiceChip(
+                    avatar: const Icon(TablerIcons.deviceLaptop, size: 15),
+                    label: const Text('Clenter App', overflow: TextOverflow.ellipsis),
+                    selected: state.printTransportMode == PrintTransportMode.clenterClient,
+                    onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.clenterClient),
+                  ),
                 ),
-                ChoiceChip(
-                  avatar: const Icon(TablerIcons.printer, size: 16),
-                  label: const Text('System Spooler'),
-                  selected: state.printTransportMode == PrintTransportMode.systemSpooler,
-                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.systemSpooler),
-                ),
-                ChoiceChip(
-                  avatar: const Icon(TablerIcons.bluetooth, size: 16),
-                  label: const Text('Bluetooth Direct'),
-                  selected: state.printTransportMode == PrintTransportMode.bluetoothDirect,
-                  onSelected: (_) => cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    avatar: const Icon(TablerIcons.bluetooth, size: 15),
+                    label: const Text('Bluetooth Direct', overflow: TextOverflow.ellipsis),
+                    selected: state.printTransportMode == PrintTransportMode.bluetoothDirect,
+                    onSelected: (_) {
+                      cubit.setPrintTransportMode(PrintTransportMode.bluetoothDirect);
+                      cubit.refreshPrinters();
+                    },
+                  ),
                 ),
               ],
             ),
@@ -286,53 +286,13 @@ class PosInvoicePreviewView extends StatelessWidget {
                           label: Text(state.isClenterConnected ? 'Recheck' : 'Connect Clenter', style: const TextStyle(fontSize: 11)),
                           onPressed: () => cubit.connectClenter(),
                         ),
-                        if (!state.isClenterConnected)
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              minimumSize: const Size(0, 32),
-                            ),
-                            icon: const Icon(TablerIcons.printer, size: 14),
-                            label: const Text('Use System Spooler', style: TextStyle(fontSize: 11)),
-                            onPressed: () => cubit.setPrintTransportMode(PrintTransportMode.systemSpooler),
-                          ),
                       ],
                     ),
                   ],
                 ),
               ),
-            ] else if (state.printTransportMode == PrintTransportMode.systemSpooler) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade50,
-                  borderRadius: AppRadii.sm,
-                  border: Border.all(color: Colors.green.shade300),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(TablerIcons.circleCheck, color: Colors.green, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'System Print Spooler Ready',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF135D44)),
-                          ),
-                          Text(
-                            'Universal printing to any connected printer or Android print service.',
-                            style: TextStyle(fontSize: 11, color: Colors.black54),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ] else ...[
-              // Bluetooth Status Pill Card
+              // Seznik Bluetooth Direct Status & Device Picker
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -356,8 +316,8 @@ class PosInvoicePreviewView extends StatelessWidget {
                         Expanded(
                           child: Text(
                             state.isPrinterConnected
-                                ? 'Printer Connected: ${state.connectedPrinterName ?? "Thermal Printer"}'
-                                : 'Bluetooth Printer Disconnected',
+                                ? 'Seznik Connected: ${state.connectedPrinterName ?? "SSEZNIK2POS"}'
+                                : 'Select Seznik Bluetooth Printer',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
@@ -367,7 +327,7 @@ class PosInvoicePreviewView extends StatelessWidget {
                         ),
                         IconButton(
                           icon: const Icon(TablerIcons.refresh, size: 20),
-                          tooltip: 'Scan for Bluetooth Printers',
+                          tooltip: 'Scan Seznik Printers',
                           onPressed: () => cubit.refreshPrinters(),
                         ),
                       ],
@@ -381,75 +341,54 @@ class PosInvoicePreviewView extends StatelessWidget {
                 ),
               ),
 
-              if (!state.isPrinterConnected && state.pairedPrinters.isNotEmpty) ...[
+              if (state.pairedPrinters.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                ...state.pairedPrinters.take(2).map(
-                      (dev) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(TablerIcons.bluetooth, size: 20),
-                        title: Text(dev.name, style: const TextStyle(fontSize: 12)),
-                        trailing: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            minimumSize: const Size(0, 30),
+                ...state.pairedPrinters.map(
+                      (dev) {
+                        final isConnectedDev =
+                            state.isPrinterConnected && state.connectedPrinterAddress == dev.address;
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            isConnectedDev ? TablerIcons.circleCheck : TablerIcons.bluetooth,
+                            size: 20,
+                            color: isConnectedDev ? Colors.green : const Color(0xFF135D44),
                           ),
-                          child: const Text('Connect', style: TextStyle(fontSize: 11)),
-                          onPressed: () => cubit.connectPrinter(dev),
-                        ),
-                      ),
+                          title: Text(dev.name, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                          subtitle: Text(dev.address, style: const TextStyle(fontSize: 10.5)),
+                          trailing: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isConnectedDev ? Colors.green : const Color(0xFF135D44),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              minimumSize: const Size(0, 30),
+                            ),
+                            child: Text(isConnectedDev ? 'Connected' : 'Connect', style: const TextStyle(fontSize: 11)),
+                            onPressed: () => cubit.connectPrinter(dev),
+                          ),
+                        );
+                      },
                     ),
+              ] else if (!state.isPrinterConnected) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Turn on Bluetooth & pair your Seznik printer, then tap refresh.',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
               ],
             ],
 
-            const SizedBox(height: AppSpacing.md),
-
-            // Diagnostic Self Test Button
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 42),
-              ),
-              icon: const Icon(TablerIcons.checklist, size: 18),
-              label: const Text('Print Diagnostic Test Ticket'),
-              onPressed: state.receiptProcessing ? null : () => cubit.printDiagnosticTicket(),
-            ),
-
             const Divider(height: 24),
 
-            // Primary Print Action (Dispatches smoothly through selected transport)
+            // Primary Print Action (58mm Thermal / Clenter)
             PrimaryButton(
               label: state.printTransportMode == PrintTransportMode.clenterClient
                   ? 'Print Receipt via Clenter'
-                  : state.printTransportMode == PrintTransportMode.systemSpooler
-                      ? 'Print Receipt via System Spooler'
-                      : 'Print 58mm Thermal Receipt',
+                  : 'Print 58mm Thermal Receipt',
               icon: TablerIcons.printer,
               minHeight: 50,
               onPressed: state.receiptProcessing ? null : () => cubit.printReceiptSmooth(),
-            ),
-
-            const SizedBox(height: AppSpacing.sm),
-
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    icon: const Icon(TablerIcons.fileInvoice),
-                    label: const Text('Print A4 PDF'),
-                    onPressed: state.receiptProcessing ? null : () => cubit.printA4Pdf(),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    icon: const Icon(TablerIcons.share),
-                    label: const Text('Share PDF'),
-                    onPressed: state.receiptProcessing ? null : () => cubit.shareLastReceipt(),
-                  ),
-                ),
-              ],
             ),
 
             const SizedBox(height: AppSpacing.sm),
@@ -458,10 +397,10 @@ class PosInvoicePreviewView extends StatelessWidget {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF1B5E20),
-                  minimumSize: const Size(0, 44),
+                  minimumSize: const Size(0, 46),
                 ),
                 icon: const Icon(TablerIcons.brandWhatsapp, size: 18),
-                label: const Text('Share Receipt to Customer (WhatsApp A4)'),
+                label: const Text('Share A4 PDF to Customer (WhatsApp)'),
                 onPressed: state.lastSaleDetail == null
                     ? null
                     : () => WhatsAppShareService.showShareCustomerReceiptDialog(

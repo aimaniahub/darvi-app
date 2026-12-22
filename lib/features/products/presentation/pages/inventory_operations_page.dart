@@ -17,7 +17,7 @@ class InventoryOperationsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
     return BlocProvider(
-      create: (_) => ProductsCubit(deps.productRepository)..load(),
+      create: (_) => ProductsCubit(deps.productRepository, syncService: deps.syncService)..load(),
       child: const _InventoryOperationsView(),
     );
   }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/utils/money_calculator.dart';
-import '../../../../data/local/db/app_database.dart';
+import '../../../../domain/entities/vikshha_entities.dart';
 
 class BookingEditorDialog extends StatefulWidget {
   const BookingEditorDialog({
@@ -91,8 +91,8 @@ class _BookingEditorDialogState extends State<BookingEditorDialog> {
           const Text('Customer Plot Booking'),
         ],
       ),
-      content: SizedBox(
-        width: 540,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 540),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(

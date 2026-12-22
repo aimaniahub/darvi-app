@@ -243,6 +243,8 @@ class MainActivity : FlutterActivity() {
                     "sharePdfToWhatsApp" -> {
                         val filePath = call.argument<String>("filePath") ?: ""
                         val text = call.argument<String>("text") ?: ""
+                        val phoneRaw = call.argument<String>("phone") ?: ""
+                        val normalizedPhone = normalizePhone(phoneRaw)
                         try {
                             val srcFile = File(filePath)
                             if (!srcFile.exists()) {
@@ -269,6 +271,9 @@ class MainActivity : FlutterActivity() {
                                         setPackage(pkg)
                                         putExtra(Intent.EXTRA_STREAM, uri)
                                         putExtra(Intent.EXTRA_TEXT, text)
+                                        if (normalizedPhone.isNotEmpty()) {
+                                            putExtra("jid", "$normalizedPhone@s.whatsapp.net")
+                                        }
                                         clipData = android.content.ClipData.newRawUri("Receipt PDF", uri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                                     }

@@ -1,0 +1,3 @@
+-dontwarn com.google.android.apps.nbu.paisa.inapp.client.api.**
+-keep class com.payu.** { *; }
+-dontwarn com.payu.**
